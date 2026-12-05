@@ -274,7 +274,7 @@
                 dispatch! $ app.updater.router/route-op $ app.updater.router/Route :watching (decode-map-as raw String)
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             when
@@ -292,7 +292,7 @@
                   send-op! op
             , &unit
           :examples $ []
-          :schema $ quote $ Fn AnyEnum (-> Unit) (:features :js-ffi :state) (:open :decode)
+          :schema $ quote $ Fn AnyEnum (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'editor-route? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn editor-route? (router)
             and (enum? router)
@@ -310,7 +310,7 @@
               , 3000
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             if config/dev? (load-console-formatter!) (disable-list-structure-check!)
@@ -339,7 +339,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn mount-target ()
-            .query-selector (unsafe-coerce js/document 'respo.dom/DomDocument) |.app
+            .query-selector (js-cast js/document 'respo.dom/DomDocument) |.app
           :examples $ []
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
@@ -393,7 +393,7 @@
         'send-op! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn send-op! (op) (ws-send! op)
           :examples $ []
-          :schema $ quote $ Fn AnyEnum (-> Unit) (:open :reflect)
+          :schema $ quote $ Fn AnyEnum (-> Unit) (:features :state) (:open :reflect)
         'simulate-login! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn simulate-login! ()
             let
@@ -429,6 +429,18 @@
               :cursor $ []
           :examples $ []
           :schema $ quote $ Ref (Map Tag Dynamic)
+        'EventHandler $ %{} 'CodeEntry
+          :doc "|Local Respo event handler type alias matching respo.calcit 0.20.9 deftype EventHandler while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
+          :code $ quote $ deftype EventHandler
+            Fn respo.schema/RespoEvent
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :state
+          :examples $ []
+        'States $ %{} 'CodeEntry
+          :doc "|Local Respo states tree type alias matching respo.calcit 0.20.9 deftype States while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
+          :code $ quote $ deftype States (Map Dynamic Dynamic)
+          :examples $ []
         'UiStateOp $ %{} 'CodeEntry
           :doc "|Local Respo state changes. Widget data stays open, while cursor keys and merge patch structure are checked."
           :code $ quote $ defenum UiStateOp
@@ -468,6 +480,7 @@
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) UiStateOp
             -> $ Map Tag Dynamic
+            :features :io
         'clear-editor $ %{} 'CodeEntry
           :doc "|Clear per-bookmark String/Number state branches after checking the actual CoordKey map. Preserve Tag-scoped editor/plugin payloads, including false; absent editor scope is a no-op."
           :code $ quote $ defn clear-editor (states)
@@ -509,7 +522,7 @@
           :doc "|Apply a typed local UI operation to the client state."
           :code $ quote $ defn dispatch-ui! (op) (swap! *states apply-ui-state op) &unit
           :examples $ []
-          :schema $ quote $ Fn UiStateOp (-> Unit) (:features :state)
+          :schema $ quote $ Fn UiStateOp (-> Unit) (:features :io :state)
         'draft-box $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn draft-box (states)
             assoc-in states ([] :editor :data :draft-box?) true
@@ -660,7 +673,7 @@
                 {} $ :class-name $ str-spaced css/flex css/center
                 img $ {} (:src |//cdn.tiye.me/logo/cirru.png)
                   :style $ {} (:width 64) (:height 64) (:border-radius |8px)
-                =< nil 16
+                space-y 16
                 <> "|No connection to server..." $ {} (:font-family "|Josefin Sans") (:font-weight 300) (:font-size 24)
                   :color $ hsl 0 80 60
                 div
@@ -678,7 +691,7 @@
                     :color $ hsl 0 0 50
                 comp-md-block "|Calcit Editor is a syntax tree editor of [Cirru Project](http://cirru.org). Read more at [Calcit Editor](https://github.com/calcit-lang/editor).\n" $ {}
           :examples $ []
-          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'install-commands $ %{} 'CodeEntry (:doc "|copy the commands to use")
           :code $ quote $ def install-commands "|$ npm install -g @calcit/editor\n$ ct\n"
           :examples $ []
@@ -692,7 +705,7 @@
             respo.core :refer $ defcomp <> span div pre input button img a br
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             respo-md.comp.md :refer $ comp-md-block
             app.util.dom :refer $ copy-silently!
@@ -735,7 +748,7 @@
                       |Enter $ submit! d!
                       |Escape $ close-modal! d!
                       _ &unit
-                =< nil 8
+                space-y 8
                 button $ {} (:class-name style/button) (:inner-text |Submit)
                   :on-click $ fn (_event d!)
                     hint-fn $ Fn respo.schema/RespoEvent
@@ -743,11 +756,12 @@
                       -> Unit
                     submit! d!
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States
+          :schema $ quote $ Fn app.client-updater/States
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
             -> respo.schema/Component
+            :features :io :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.abstract
           :require
@@ -755,7 +769,7 @@
             respo-ui.core :as ui
             respo.core :refer $ defcomp <> span div pre input button a
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.comp.modal :refer $ comp-modal
             app.keycode :as keycode
@@ -822,10 +836,10 @@
                         :style $ if selected? style-highlight $ {}
                     div
                       {} $ :class-name css/row-middle
-                      =< 4 nil
+                      space-x 4
                       <> the-ns style-minor
           :examples $ []
-          :schema $ quote $ Fn app.bookmark/%bookmark Number Bool (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn app.bookmark/%bookmark Number Bool (-> respo.schema/Component) (:features :io :js-ffi :state)
         'css-bookmark $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-bookmark
             {} $ |$0 $ {} (:line-height |1.2em) (:padding "|4px 8px") (:cursor :pointer) (:position :relative)
@@ -879,7 +893,7 @@
                   true $ d! $ :: :writer/point-to idx
               , &unit
           :examples $ []
-          :schema $ quote $ Fn app.bookmark/%bookmark Number (-> respo.schema/EventHandler) (:features :js-ffi)
+          :schema $ quote $ Fn app.bookmark/%bookmark Number (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'style-highlight $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def style-highlight
             {} $ :color $ hsl 0 0 100
@@ -916,7 +930,7 @@
             respo-ui.css :as css
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp <> span div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
     'app.comp.changed-files $ %{} 'FileEntry
       :defs $ {}
         'comp-changed-files $ %{} 'CodeEntry (:doc |)
@@ -943,7 +957,7 @@
                       d! $ :: :ir/reset-files
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map String V) (-> respo.schema/Component) (:generics V)
+          :schema $ quote $ Fn app.client-updater/States (Map String V) (-> respo.schema/Component) (:generics V) (:features :io :state)
         'style-column $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-column
             {} $ |& $ {} (:overflow :auto) (:padding-top 24) (:padding-bottom 120)
@@ -963,7 +977,7 @@
             respo-ui.css :as css
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp list-> <> span div pre input button a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.client-util :as util
             app.style :as style
             app.comp.changed-info :refer $ comp-changed-info
@@ -991,7 +1005,7 @@
           :code $ quote $ defcomp comp-changed-info (info ns-text)
             div
               {} $ :style style-info
-              div ({}) (<> ns-text) (=< 8 nil)
+              div ({}) (<> ns-text) (space-x 8)
                 span
                   {} $ :class-name |is-minor
                   comp-icon :corner-up-left style-reset $ fn (e d!)
@@ -1000,7 +1014,7 @@
                       -> Unit
                     d! $ :: :ir/reset-ns ns-text
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
-                =< 24 nil
+                space-x 24
                 respo.core/show
                   not= :same $ :ns info
                   render-status ns-text :ns $ :ns info
@@ -1022,7 +1036,7 @@
                       -> Unit
                     d! $ :: :effect/save-ns ns-text
           :examples $ []
-          :schema $ quote $ Fn ChangeInfo String (-> respo.schema/Component)
+          :schema $ quote $ Fn ChangeInfo String (-> respo.schema/Component) (:features :io :state)
         'on-preview $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-preview (ns-text kind status)
             fn (e d!)
@@ -1037,7 +1051,7 @@
                 (String name)
                   d! $ :: :writer/select $ :: :def ns-text name
           :examples $ []
-          :schema $ quote $ Fn String ChangeKind Tag (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn String ChangeKind Tag (-> app.client-updater/EventHandler) (:features :io :state)
         'on-reset-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-reset-def (ns-text kind)
             fn (e d!)
@@ -1053,7 +1067,7 @@
                   d! $ :: :ir/reset-at $ :: :def ns-text name
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
           :examples $ []
-          :schema $ quote $ Fn String ChangeKind (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn String ChangeKind (-> app.client-updater/EventHandler) (:features :io :state)
         'read-change-info $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-change-info (raw)
             let
@@ -1089,14 +1103,14 @@
                 :title $ str "|Browse " $ change-label kind
                 :on-click $ on-preview ns-text kind status
               <> $ change-label kind
-              =< 8 nil
+              space-x 8
               <> (to-string status) style-status
-              =< 4 nil
+              space-x 4
               span
                 {} $ :class-name |is-minor
                 comp-icon :corner-up-left style-reset $ on-reset-def ns-text kind
           :examples $ []
-          :schema $ quote $ Fn String ChangeKind Tag (-> respo.schema/Element)
+          :schema $ quote $ Fn String ChangeKind Tag (-> respo.schema/Element) (:features :io :state)
         'style-defs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def style-defs
             {} $ :padding-left 16
@@ -1135,7 +1149,7 @@
             respo-ui.core :as ui
             respo-ui.css :as css
             respo.core :refer $ defcomp list-> >> <> span div pre input button a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             feather.core :refer $ comp-icon
     'app.comp.configs $ %{} 'FileEntry
@@ -1162,17 +1176,17 @@
                 {}
                   :class-name $ str-spaced css/expand css/column
                   :style $ {} $ :padding "|40px 16px 0 16px"
-                =< nil 8
-                div ({}) (render-label "|版本（deps.cirru）:") (=< 8 nil)
+                space-y 8
+                div ({}) (render-label "|版本（deps.cirru）:") (space-x 8)
                   <>
                     if (blank? version) "|未声明" version
                     , css/font-code
-                  =< 16 nil
+                  space-x 16
                   <> "|通过 caps version set 更新版本" css/font-code
                 div
                   {} $ :class-name css/row
                   render-label |Modules:
-                  =< 8 nil
+                  space-x 8
                   span
                     {} $ :on-click $ fn (event dispatch!)
                       hint-fn $ Fn respo.schema/RespoEvent
@@ -1185,7 +1199,7 @@
                         , &unit
                       , &unit
                     render-field $ join-string modules "| "
-                div ({}) (render-label |init-fn:) (=< 8 nil)
+                div ({}) (render-label |init-fn:) (space-x 8)
                   span
                     {} $ :on-click $ fn (event dispatch!)
                       hint-fn $ Fn respo.schema/RespoEvent
@@ -1198,7 +1212,7 @@
                         , &unit
                       , &unit
                     render-field $ config-text configs :init-fn
-                div ({}) (render-label |reload-fn:) (=< 8 nil)
+                div ({}) (render-label |reload-fn:) (space-x 8)
                   span
                     {} $ :on-click $ fn (event dispatch!)
                       hint-fn $ Fn respo.schema/RespoEvent
@@ -1220,10 +1234,10 @@
                 .render init-fn-plugin
                 .render reload-fn-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map Tag Dynamic)
+          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic)
             Map String $ Map Tag Dynamic
             -> respo.schema/Component
-            :features :js-ffi
+            :features :io :js-ffi :state
         'comp-entries $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-entries (states entries)
             let
@@ -1251,10 +1265,10 @@
                     , &unit
                 .render plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States
+          :schema $ quote $ Fn app.client-updater/States
             Map String $ Map Tag Dynamic
             -> respo.schema/Component
-            :features :js-ffi
+            :features :io :js-ffi :state
         'config-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn config-text (configs key)
             .unwrap-or
@@ -1302,7 +1316,7 @@
             respo-ui.core :as ui
             respo-ui.css :as css
             respo.core :refer $ defcomp >> <> span div a pre code button
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             cirru-edn.core :as cirru-edn
             respo-alerts.core :refer $ use-prompt
             app.style :as style
@@ -1424,7 +1438,7 @@
           :schema $ quote $ Fn (Map Tag Dynamic)
             Option $ Map Tag Dynamic
             -> respo.schema/Component
-            :features :io
+            :features :io :state
         'read-route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-route (value)
             if (nil? value) (:: :login)
@@ -1454,7 +1468,7 @@
             respo.core :refer $ defcomp >> <> div span
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.comp.header :refer $ comp-header
             app.comp.profile :refer $ comp-profile
             app.comp.login :refer $ comp-login
@@ -1503,7 +1517,7 @@
                         if expression? (<> "|Cirru Mode" style-mode)
                           textarea $ {} (:spellcheck false) (:class-name css-text)
                             :value $ draft-text node
-                      =< nil 8
+                      space-y 8
                       textarea $ {}
                         :class-name $ str-spaced |el-draft-box css-draft-area
                         :value state
@@ -1529,7 +1543,7 @@
                                   submit-draft! expression? state cursor close-modal! true dispatch!
                               true &unit
                           , &unit
-                      =< nil 8
+                      space-y 8
                       div
                         {} $ :class-name $ str-spaced css/row style-toolbar
                         button $ {} (:class-name style/button) (:inner-text |Apply)
@@ -1537,12 +1551,12 @@
                         button $ {} (:class-name style/button) (:inner-text |Submit)
                           :on-click $ on-submit expression? state cursor close-modal! true
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CirruNode (List String)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String)
             Fn
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
             -> respo.schema/Component
-            :features :js-ffi
+            :features :io :js-ffi :state
         'css-draft-area $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-draft-area
             {} $ |$0 $ {}
@@ -1600,7 +1614,7 @@
             Fn
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
-            , Bool (-> respo.schema/EventHandler) (:features :js-ffi)
+            , Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'parse-draft-expression $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-draft-expression (text)
             let
@@ -1636,7 +1650,7 @@
               (:none) (draft-text node)
               (:some text) text
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CirruNode (-> String)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (-> String)
         'style-mode $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def style-mode
             {}
@@ -1675,7 +1689,7 @@
             , Bool
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
-              :features :js-ffi
+              :features :io :js-ffi :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.draft-box
           :require
@@ -1684,7 +1698,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp <> span div textarea pre button a
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.comp.modal :refer $ comp-modal
             app.style :as style
             app.util :refer $ tree->cirru now! expr?
@@ -1764,9 +1778,9 @@
                         rest children
                         , mode
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CirruExprShape (List String) (List String)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruExprShape (List String) (List String)
             Set $ List String
-            , Bool Tag Bool Bool Tag Number (-> respo.schema/Component) (:features :io :js-ffi)
+            , Bool Tag Bool Bool Tag Number (-> respo.schema/Component) (:features :io :js-ffi :state)
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (coord expr picker-mode?)
             fn (e d!)
@@ -1880,7 +1894,7 @@
                     on-window-keydown event d!
               , &unit
           :examples $ []
-          :schema $ quote $ Fn (List String) app.schema/CirruExprShape Bool (-> respo.schema/EventHandler) (:features :io :js-ffi)
+          :schema $ quote $ Fn (List String) app.schema/CirruExprShape Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'style-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-expr
             {}
@@ -1894,7 +1908,7 @@
             respo.util.format :refer $ hsl
             respo-ui.core :as ui
             respo.core :refer $ defcomp list-> >> <> span div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.keycode :as keycode
             app.comp.leaf :refer $ comp-leaf
             app.client-util :refer $ coord-contains? leaf? expr? expr-many-items?
@@ -1928,7 +1942,7 @@
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ decode-map-as (:value e) 'String
-                  =< nil 8
+                  space-y 8
                   div
                     {} (:class-name css/row)
                       :style $ {} $ :justify-content :flex-end
@@ -1944,7 +1958,7 @@
                         app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor nil
                         d! $ :: :writer/draft-ns nil
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/FileEntry (Map Tag String) (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States app.schema/FileEntry (Map Tag String) (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.file-replacer
           :require
@@ -1953,7 +1967,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp >> <> span div pre input button a textarea
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.comp.modal :refer $ comp-modal
     'app.comp.gen-code-box $ %{} 'FileEntry
@@ -2107,7 +2121,7 @@
                     -> Unit
                   .reset-state plugin-code-gen d!
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CirruNode (List String) (-> app.comp.gen-code-box/%gen-code-box-action) (:features :io :js-ffi)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String) (-> app.comp.gen-code-box/%gen-code-box-action) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.gen-code-box
           :require
@@ -2116,7 +2130,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp <> >> span div textarea pre button a
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.comp.modal :refer $ comp-modal
             app.style :as style
             app.util :refer $ tree->cirru now! expr?
@@ -2206,10 +2220,11 @@
                     .render plugin-entries
                   comp-entry-deps selected-ns selected-def deps-dict pkg $ []
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States String (Map Tag Dynamic) (Map String Dynamic)
+          :schema $ quote $ Fn app.client-updater/States String (Map Tag Dynamic) (Map String Dynamic)
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
             Map Tag Dynamic
             -> respo.schema/Component
+            :features :io :state
         'comp-entry-deps $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn comp-entry-deps (that-ns that-def deps-dict pkg footprints)
             let
@@ -2268,7 +2283,7 @@
           :examples $ []
           :schema $ quote $ Fn String String
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
-            , String (List app.schema/DependencyKey) (-> respo.schema/Element)
+            , String (List app.schema/DependencyKey) (-> respo.schema/Element) (:features :state)
         'distinct-entry-configs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn distinct-entry-configs (entries)
             reduce (&map:vals entries)
@@ -2420,7 +2435,7 @@
             respo.core :refer $ defcomp >> <> div span create-element keyed-> keyed-component keyed-element defeffect memo-comp-by
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.config :refer $ dev?
             respo-alerts.core :refer $ use-alert use-prompt use-confirm use-modal-menu
     'app.comp.header $ %{} 'FileEntry
@@ -2474,7 +2489,7 @@
                       d! $ app.updater.router/route-op $ app.updater.router/Route :profile
                 .render broadcast-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States Tag Bool (Map Tag Dynamic) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States Tag Bool (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
         'css-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-entry
             {}
@@ -2493,7 +2508,7 @@
                 :style $ if (= this-page router-name) style-highlight $ {}
               <> page-name
           :examples $ []
-          :schema $ quote $ Fn String Tag Tag respo.schema/EventHandler (-> respo.schema/Element)
+          :schema $ quote $ Fn String Tag Tag app.client-updater/EventHandler (-> respo.schema/Element)
         'style-header $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-header
             {}
@@ -2523,7 +2538,7 @@
             respo-ui.css :as css
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp >> <> span div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.util.dom :refer $ focus-search!
             feather.core :refer $ comp-icon
             respo-alerts.core :refer $ use-prompt
@@ -2556,7 +2571,7 @@
                     :keydown $ on-keydown state leaf coord picker-mode?
                     :input $ on-input state coord cursor
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CirruLeafShape (List String) (List String) Bool Bool Bool Bool Tag (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruLeafShape (List String) (List String) Bool Bool Bool Bool Tag (-> respo.schema/Component) (:features :io :state)
         'initial-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def initial-state
             %{} LeafState (:text |) (:at 0)
@@ -2574,7 +2589,7 @@
                   d! $ :: :writer/pick-node $ tree->cirru leaf
                 d! $ :: :writer/focus coord
           :examples $ []
-          :schema $ quote $ Fn app.schema/CirruLeafShape (List String) Bool (-> respo.schema/EventHandler) (:features :js-ffi)
+          :schema $ quote $ Fn app.schema/CirruLeafShape (List String) Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'on-input $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-input (state coord cursor)
             fn (e d!)
@@ -2588,7 +2603,7 @@
                 app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ -> state (assoc :text text) (assoc :at now)
               , &unit
           :examples $ []
-          :schema $ quote $ Fn LeafState (List String) (List respo.schema/CoordKey) (-> respo.schema/EventHandler) (:features :js-ffi)
+          :schema $ quote $ Fn LeafState (List String) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (state leaf coord picker-mode?)
             fn (e d!)
@@ -2689,14 +2704,14 @@
                   true $ do (; println "|Keydown leaf" code) (on-window-keydown event d!)
               , &unit
           :examples $ []
-          :schema $ quote $ Fn LeafState app.schema/CirruLeafShape (List String) Bool (-> respo.schema/EventHandler) (:features :io :js-ffi)
+          :schema $ quote $ Fn LeafState app.schema/CirruLeafShape (List String) Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.leaf
           :require
             respo.util.format :refer $ hsl
             respo-ui.core :as ui
             respo.core :refer $ defcomp <> span div input textarea a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             polyfill.core :refer $ text-width*
             app.keycode :as keycode
             app.util :as util
@@ -2749,7 +2764,7 @@
                       .unwrap-or (get state :password) |
                       , false
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States (-> respo.schema/Component) (:features :io :state)
         'initial-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def initial-state
             {} (:username |) (:password |)
@@ -2763,7 +2778,7 @@
                 -> Unit
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state k (respo.core/event-value e)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag String) (List respo.schema/CoordKey) Tag (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn (Map Tag String) (List respo.schema/CoordKey) Tag (-> app.client-updater/EventHandler) (:features :io :state)
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
@@ -2777,7 +2792,7 @@
                 format-cirru-edn $ [] username password
               , &unit
           :examples $ []
-          :schema $ quote $ Fn String String Bool (-> respo.schema/EventHandler) (:features :js-ffi)
+          :schema $ quote $ Fn String String Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'style-control $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def style-control
             merge ui/flex $ {} $ :text-align :right
@@ -2792,7 +2807,7 @@
         :code $ quote $ ns app.comp.login
           :require
             respo.core :refer $ defcomp >> <> div input button span
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             respo-ui.core :as ui
             respo-ui.css :as css
@@ -2849,7 +2864,7 @@
                       span $ {}
                         :class-name $ str-spaced css/font-code style-time-short
                         :inner-text formatted
-                      =< 8 nil
+                      space-x 8
                       <> text
           :examples $ []
           :schema $ quote $ Fn
@@ -2877,7 +2892,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp list-> <> span div pre input button a
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.client-util :as util
             app.style :as style
             |dayjs :default Dayjs
@@ -2922,7 +2937,7 @@
             respo-ui.core :as ui
             respo.core :refer $ defcomp >> <> span div pre input button a
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
     'app.comp.page-editor $ %{} 'FileEntry
       :defs $ {}
         'BookmarkElementHost $ %{} 'CodeEntry (:doc |)
@@ -2932,6 +2947,13 @@
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:query-selector |querySelector) (:scroll-into-view-if-needed |scrollIntoViewIfNeeded)
+          :schema $ quote Trait
+        'BookmarkQueryHost $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait BookmarkQueryHost
+            .query-selector $ Fn app.comp.page-editor/BookmarkQueryHost String $ -> (JsNullish app.comp.page-editor/BookmarkElementHost)
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
+            :names $ {} $ :query-selector |querySelector
           :schema $ quote Trait
         'comp-doc $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-doc (states entry bookmark)
@@ -2971,7 +2993,7 @@
                     comp-md-block doc $ {}
                 .render plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
         'comp-local-link $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-local-link (ns-name def-name)
             span
@@ -3009,7 +3031,7 @@
                       {} $ :style $ {} (:padding "|12px 0")
                       <> "|The selected source entry no longer exists." style-nothing
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) (-> respo.schema/Component) (:features :io :state)
         'comp-selected-editor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-selected-editor (states stack router-data pointer picker-mode? theme expr-entry bookmark)
             let
@@ -3131,7 +3153,7 @@
                   app.schema/node-at-path (app.schema/read-node expr)
                     decode-map-as focus $ List String
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
         'comp-stack $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-stack (stack pointer)
             [] (effect-focus-bookmark pointer)
@@ -3141,7 +3163,7 @@
                   hint-fn $ Fn Number app.bookmark/%bookmark $ -> (Tuple Number respo.schema/Component)
                   [] idx $ comp-bookmark bookmark idx $ = idx pointer
           :examples $ []
-          :schema $ quote $ Fn (List app.bookmark/%bookmark) Number (-> respo.schema/Component)
+          :schema $ quote $ Fn (List app.bookmark/%bookmark) Number (-> respo.schema/Component) (:features :io :state)
         'comp-status-bar $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-status-bar (cursor state states router-data bookmark theme open-gen-code-box)
             let
@@ -3314,7 +3336,7 @@
                 .render add-plugin
                 render-replace-plugin replace-plugin
           :examples $ []
-          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) respo.schema/States (Map Tag Dynamic) app.bookmark/%bookmark (Option Tag)
+          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) app.client-updater/States (Map Tag Dynamic) app.bookmark/%bookmark (Option Tag)
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
@@ -3391,7 +3413,7 @@
           :code $ quote $ defeffect effect-focus-bookmark (pointer) (action el at?)
             if (= action :update)
               let
-                  host-el $ unsafe-coerce el 'app.comp.page-editor/BookmarkElementHost
+                  host-el $ js-cast el 'app.comp.page-editor/BookmarkQueryHost
                   target-opt $ js-nullish->option $ .query-selector host-el |.selected-bookmark
                 match target-opt
                   (:some target) (.scroll-into-view-if-needed target)
@@ -3418,7 +3440,7 @@
                 , 0
               , &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Bool) (List respo.schema/CoordKey) (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn (Map Tag Bool) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
         'on-path-gen! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-path-gen! (bookmark)
             fn (_event d!)
@@ -3438,7 +3460,7 @@
                           , the-ns
                     do-copy-logics! d! (format-cirru code) (str "|Copied path of " the-ns)
           :examples $ []
-          :schema $ quote $ Fn app.bookmark/%bookmark (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn app.bookmark/%bookmark (-> app.client-updater/EventHandler) (:features :io :state)
         'on-rename-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-rename-def (new-name bookmark d!)
             when-not (blank? new-name)
@@ -3466,6 +3488,7 @@
           :schema $ quote $ Fn app.bookmark/%bookmark
             Fn *dispatch-op $ -> Unit
             -> Unit
+            :features :io :state
         'read-editor-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-editor-state (raw)
             match (app.schema/optional-legacy-value raw)
@@ -3624,7 +3647,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp defeffect list-> >> <> span div a pre keyed-> keyed-element
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             app.comp.bookmark :refer $ comp-bookmark
             app.comp.expr :refer $ comp-expr
@@ -3657,7 +3680,7 @@
                   {} $ :text "|New definition:"
               div
                 {} $ :class-name $ str-spaced css/column css-file
-                div ({}) (<> |File style/title) (=< 16 nil)
+                div ({}) (<> |File style/title) (space-x 16)
                   span $ {} (:inner-text |Draft) (:class-name style/button)
                     :on-click $ fn (e d!)
                       hint-fn $ Fn respo.schema/RespoEvent
@@ -3688,7 +3711,7 @@
                         -> Unit
                       d! $ :: :writer/edit $ :: :ns selected-ns
                       , &unit
-                  =< 16 nil
+                  space-x 16
                   comp-icon :plus
                     {} (:font-size 14)
                       :color $ hsl 0 0 70
@@ -3718,7 +3741,7 @@
                         -> Unit
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :def-text (:value e)
                       , &unit
-                =< nil 8
+                space-y 8
                 list->
                   {} (:class-name css/expand)
                     :style $ {} $ :padding-bottom 120
@@ -3754,13 +3777,13 @@
                           div
                             {} $ :class-name css/row
                             <> def-text
-                            =< 8 nil
+                            space-x 8
                             <>
                               &str:replace
                                 .unwrap-or (get defs-dict def-text) |
                                 , &newline |
                               , style-def-doc
-                          =< 16 nil
+                          space-x 16
                           span
                             {}
                               :class-name $ str-spaced |is-minor style-remove
@@ -3775,7 +3798,7 @@
                 .render duplicate-plugin
                 .render add-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States String (Map String String) (Set app.bookmark/%bookmark) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States String (Map String String) (Set app.bookmark/%bookmark) (-> respo.schema/Component) (:features :io :state)
         'comp-namespace-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-namespace-list (states ns-dict selected-ns ns-highlights)
             let
@@ -3792,7 +3815,7 @@
                 div
                   {} $ :class-name style/title
                   <> |Namespaces
-                  =< 8 nil
+                  space-x 8
                   comp-icon :plus
                     {} (:size 14)
                       :color $ hsl 0 0 70
@@ -3809,7 +3832,7 @@
                             d! $ :: :ir/add-ns text
                           , &unit
                       , &unit
-                =< nil 8
+                space-y 8
                 respo.core/data-list->
                   {} (:class-name css/expand)
                     :style $ {} $ :padding-bottom 120
@@ -3822,7 +3845,7 @@
                         , ns-highlights
                 .render plugin-add-ns
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map String String) (Option String) (Set String) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States (Map String String) (Option String) (Set String) (-> respo.schema/Component) (:features :io :state)
         'comp-ns-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-ns-entry (states ns-text ns-doc selected? ns-highlights)
             let
@@ -3850,7 +3873,7 @@
                         , |.
                       {} $ :color $ if has-highlight? (hsl 0 0 76) (hsl 0 0 50)
                     <> $ .unwrap-or (last pieces) |
-                    =< 8 nil
+                    space-x 8
                     <> ns-doc style-ns-doc
                 span
                   {}
@@ -3865,7 +3888,7 @@
                   comp-i :x 12 $ hsl 0 0 80 0.6
                 .render plugin-rm-ns
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States String String Bool (Set String) (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn app.client-updater/States String String Bool (Set String) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-page-files $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-page-files (states selected-ns router-data)
             let
@@ -3889,7 +3912,7 @@
                     .unwrap-or (get router-data :ns-dict) {}
                     Map String String
                   , selected-ns ns-highlights
-                =< 24 nil
+                space-x 24
                 if (.some? selected-ns)
                   comp-file
                     >> states $ .unwrap selected-ns
@@ -3899,7 +3922,7 @@
                       Map String String
                     , highlights
                   render-empty
-                =< 32 nil
+                space-x 32
                 comp-changed-files (>> states :files)
                   decode-map-as
                     .unwrap-or (get router-data :changed-files) {}
@@ -3912,7 +3935,7 @@
                       Map Tag String
                   (:none) (render-empty)
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Option String) (Map Tag Dynamic) (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States (Option String) (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
         'css-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-file
             {} $ |$0 $ {} (:width 360) (:overflow :auto) (:padding-top 24)
@@ -4051,7 +4074,7 @@
             respo.core :refer $ defcomp list-> >> <> span div pre input button a
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.comp.changed-files :refer $ comp-changed-files
             keycode.core :as keycode
@@ -4088,15 +4111,15 @@
                         <>
                           str name $ if (= id session-id) "| (yourself)" |
                           , style-name
-                        =< 32 nil
+                        space-x 32
                         <> (str page) style-page-name
-                        =< 32 nil
+                        space-x 32
                         match bookmark
                           (:some value)
                             <> (app.bookmark/preview value) style-bookmark
                           (:none)
                             div $ {}
-                        =< 32 nil
+                        space-x 32
                         respo.core/show (= id session-id)
                           a
                             {}
@@ -4105,7 +4128,7 @@
                               :style $ {} $ :color (hsl 240 80 80)
                             <> "|Watching url"
           :examples $ []
-          :schema $ quote $ Fn (Map String Dynamic) String (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn (Map String Dynamic) String (-> respo.schema/Component) (:features :js-ffi :state)
         'on-watch $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-watch (session-id)
             fn (event dispatch!)
@@ -4164,7 +4187,7 @@
             respo-ui.css :as css
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp <> list-> span div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.bookmark :refer $ Bookmark
     'app.comp.peek-def $ %{} 'FileEntry
       :defs $ {}
@@ -4178,7 +4201,7 @@
                 <>
                   stringify-s-expr $ tree->cirru simple-expr
                   {} (:font-family "|Source Code Pro, Iosevka,Consolas,monospace") (:white-space :nowrap) (:overflow :hidden) (:text-overflow :ellipsis) (:max-width 480)
-                =< 8 nil
+                space-x 8
                 if (blank? doc) (<> |...doc... style-empty-doc) (<> doc style-doc)
                 comp-icon :delete
                   {} (:font-size 14)
@@ -4214,7 +4237,7 @@
             respo-ui.core :as ui
             respo.core :refer $ defcomp >> <> span div pre input button a
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.util :refer $ stringify-s-expr tree->cirru
             feather.core :refer $ comp-icon
@@ -4291,7 +4314,7 @@
                         map names $ fn (text)
                           hint-fn $ Fn String $ -> (Tuple String respo.schema/Element)
                           [] text $ render-code text
-                =< nil 6
+                space-y 6
                 let
                     names $ -> defined-names (&set:to-list) (filter hint-func) (sort)
                   respo.core/show
@@ -4302,7 +4325,7 @@
                         hint-fn $ Fn String $ -> (Tuple String respo.schema/Element)
                         [] text $ render-code text
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn (Map Tag Dynamic) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi :state)
         'css-name-code $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-name-code
             {}
@@ -4343,7 +4366,7 @@
             respo-ui.core :as ui
             respo.util.format :refer $ hsl
             respo.css :refer $ defstyle
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             feather.core :refer $ comp-icon
             app.schema :as schema
     'app.comp.profile $ %{} 'FileEntry
@@ -4365,7 +4388,7 @@
                     <>
                       str "|Hello! " $ .unwrap-or (get user :nickname) |
                       str-spaced css/font-fancy style-greet
-                    =< 4 nil
+                    space-x 4
                     comp-icon :edit-2
                       {} (:font-size 14)
                         :color $ hsl 0 0 40
@@ -4381,11 +4404,11 @@
                             d! $ :: :user/nickname $ trim result
                           , &unit
                         , &unit
-                    =< 8 nil
+                    space-x 8
                     <>
                       str "|id: " $ .unwrap-or (get user :name) |
                       , style-id
-                  =< nil 80
+                  space-y 80
                   div ({})
                     button $ {} (:inner-text "|Log out") (:class-name style/button) (:on-click on-log-out)
                   .render rename-plugin
@@ -4398,7 +4421,7 @@
                       Map String Dynamic
                     , sid
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map Tag Dynamic) String (Map Tag Dynamic) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic) String (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
         'on-log-out $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-log-out (e dispatch!)
             dispatch! $ :: :user/log-out nil
@@ -4429,7 +4452,7 @@
             respo-ui.core :as ui
             respo-ui.css :as css
             respo.core :refer $ defcomp >> <> span div button input a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.config :as config
             feather.core :refer $ comp-i comp-icon
@@ -4604,19 +4627,19 @@
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? false
               %rename-plugin0 :rename-plugin node cursor state
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States
+          :schema $ quote $ Fn app.client-updater/States
             Fn String String
               Fn *dispatch-op $ -> Unit
               -> Unit
             -> app.comp.replace-name/%rename-plugin
-            :features :js-ffi
+            :features :io :js-ffi :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.replace-name
           :require
             respo.util.format :refer $ hsl
             respo-ui.core :as ui
             respo.core :refer $ defcomp <> span div pre input button img a br
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             respo-alerts.core :refer $ comp-modal
     'app.comp.search $ %{} 'FileEntry
@@ -4686,13 +4709,13 @@
                                   :class-name $ str-spaced |hoverable style-candidate $ if selected? style-highlight |
                                   :on-click $ on-select bookmark cursor
                                 <> def'
-                                =< 8 nil
+                                space-x 8
                                 <> ns' $ str-spaced style-candidate-ns $ if selected? style-highlight |
                             _ $ div $ {}
                 div
                   {} (:class-name css/column)
                     :style $ {} (:width 320) (:height |100%)
-                  =< nil 32
+                  space-y 32
                   respo.core/show (empty? ns-candidates) (comp-no-results)
                   respo.core/data-list->
                     {} $ :class-name $ str-spaced css/expand style-body
@@ -4719,7 +4742,7 @@
                                   <>
                                     .unwrap-or (last pieces) |
                                     , style-last-piece
-                                =< 8 nil
+                                space-x 8
                                 span $ {} (:inner-text |import) (:class-name style-use-ns)
                                   :on-click $ fn (e d!)
                                     d! $ :: :analyze/use-import-def bookmark
@@ -4736,7 +4759,7 @@
                     :style $ {} $ :color (hsl 200 40 50)
                     :target |_blank
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (List app.bookmark/%bookmark) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (-> respo.schema/Component) (:features :io :state)
         'css-search $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-search
             {} $ |$0 $ {} (:height |100%) (:padding "|40px 16px 0 16px")
@@ -4757,7 +4780,7 @@
                 assoc :query $ decode-map-as (:value e) 'String
                 assoc :selection 0
           :examples $ []
-          :schema $ quote $ Fn SearchState (List respo.schema/CoordKey) (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn SearchState (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (state candidates cursor)
             fn (e d!)
@@ -4803,7 +4826,7 @@
                   true $ on-window-keydown keyboard d!
               , &unit
           :examples $ []
-          :schema $ quote $ Fn SearchState (List app.bookmark/%bookmark) (List respo.schema/CoordKey) (-> respo.schema/EventHandler) (:features :js-ffi)
+          :schema $ quote $ Fn SearchState (List app.bookmark/%bookmark) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'on-select $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-select (bookmark cursor)
             fn (e d!)
@@ -4813,7 +4836,7 @@
               d! $ :: :writer/select bookmark
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor initial-state
           :examples $ []
-          :schema $ quote $ Fn app.bookmark/%bookmark (List respo.schema/CoordKey) (-> respo.schema/EventHandler)
+          :schema $ quote $ Fn app.bookmark/%bookmark (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
         'query-length $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn query-length (bookmark)
             match bookmark
@@ -4919,7 +4942,7 @@
             respo-ui.core :as ui
             respo-ui.css :as css
             respo.core :refer $ defcomp list-> <> span div input a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.css :refer $ defstyle
             app.polyfill :refer $ text-width*
             app.keycode :as keycode
@@ -4971,7 +4994,7 @@
                             <> $ str name
                   span $ {}
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Option Tag) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.client-updater/States (Option Tag) (-> respo.schema/Component) (:features :io :state)
         'read-theme $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-theme (raw)
             if (nil? raw) None $ if (tag? raw)
@@ -5019,7 +5042,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp >> list-> <> span div pre input button a
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
             respo.css :refer $ defstyle
     'app.comp.watching $ %{} 'FileEntry
@@ -5033,11 +5056,11 @@
                   <> "|Session is missing!"
               (:some data) (comp-watching-frame states data theme)
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States
+          :schema $ quote $ Fn app.client-updater/States
             Option $ Map Tag Dynamic
             Option Tag
             -> respo.schema/Component
-            :features :io
+            :features :io :state
         'comp-watching-frame $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-watching-frame (states frame theme)
             let
@@ -5075,15 +5098,15 @@
                       (:none)
                         span $ {} $ :inner-text "|No source entry is selected."
                     span $ {}
-                  =< nil 16
-                  div ({}) (<> "|Watching mode" style-tip) (=< 16 nil) (<> member-name) (=< 16 nil)
+                  space-y 16
+                  div ({}) (<> "|Watching mode" style-tip) (space-x 16) (<> member-name) (space-x 16)
                     <> $ match bookmark
                       (:some selected) (app.bookmark/preview selected)
                       (:none) |
-                    =< 16 nil
+                    space-x 16
                     comp-theme-menu (>> states :theme) theme
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map Tag Dynamic) (Option Tag) (-> respo.schema/Component) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic) (Option Tag) (-> respo.schema/Component) (:features :io :state)
         'read-watching-frame $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-watching-frame (raw)
             if (nil? raw) None $ if (map? raw)
@@ -5131,13 +5154,13 @@
                 (app.schema/CirruLeafShape leaf)
                   span $ {} $ :inner-text (:text leaf)
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.bookmark/%bookmark app.schema/CodeEntry (List String) Tag (-> respo.schema/Element) (:features :io)
+          :schema $ quote $ Fn app.client-updater/States app.bookmark/%bookmark app.schema/CodeEntry (List String) Tag (-> respo.schema/Element) (:features :io :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.watching
           :require
             respo.util.format :refer $ hsl
             respo.core :refer $ defcomp >> <> span div input pre a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.comp.expr :refer $ comp-expr
             app.comp.page-editor :refer $ comp-doc
             app.comp.theme-menu :refer $ comp-theme-menu
@@ -11091,7 +11114,7 @@
         'copy-silently! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn copy-silently! (x)
             let
-                navigator $ unsafe-coerce js/navigator 'app.util.dom/NavigatorHost
+                navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
                 clipboard $ .-clipboard navigator
                 promise $ .write-text clipboard x
                 handled $ .then-value promise $ fn (_)
@@ -11108,7 +11131,7 @@
         'do-copy-logics! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn do-copy-logics! (d! x message)
             let
-                navigator $ unsafe-coerce js/navigator 'app.util.dom/NavigatorHost
+                navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
                 clipboard $ .-clipboard navigator
                 promise $ .write-text clipboard x
                 handled $ .then-value promise $ fn (_)
@@ -11124,7 +11147,7 @@
           :examples $ []
           :schema $ quote $ Fn
             Fn *dispatch-op (-> Unit) (:features :io :state)
-            , String String (-> Unit) (:features :js-ffi)
+            , String String (-> Unit) (:features :io :js-ffi :state)
         'focus! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn focus! ()
             js-ffi.browser/request-animation-frame! $ fn (timestamp)
@@ -11164,7 +11187,7 @@
                 version $ js-ffi.contract/expect-string |package.version $ js-ffi.contract/object-field |package pkg |version
                 name $ js-ffi.contract/expect-string |package.name $ js-ffi.contract/object-field |package pkg |name
                 color $ js-cast chalk 'app.server/ChalkHost
-                promise $ unsafe-coerce (latest-version name) 'js-ffi.shared/PromiseHost
+                promise $ js-cast (latest-version name) 'js-ffi.shared/PromiseHost
                 requested $ .then! promise $ fn (raw)
                   hint-fn $ Fn (JsNullish JsObject) (-> Unit)
                   let
@@ -11276,7 +11299,7 @@
         'on-paste! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-paste! (d!)
             let
-                navigator $ unsafe-coerce js/navigator 'app.util.dom/NavigatorHost
+                navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
                 clipboard $ .-clipboard navigator
                 promise $ .read-text clipboard
                 handled $ .then-text promise $ fn (text)
@@ -11300,7 +11323,7 @@
           :schema $ quote $ Fn
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
-            :features :io :js-ffi
+            :features :io :js-ffi :state
         'on-window-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-window-keydown (keyboard dispatch!)
             let
