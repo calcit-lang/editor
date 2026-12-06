@@ -313,7 +313,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
-            if config/dev? (load-console-formatter!) (disable-list-structure-check!)
+            if config/dev? (calcit.js/load-console-formatter!) (disable-list-structure-check!)
             println "|Running mode:" $ if config/dev? |dev |release
             ; reset! *changes-logger $ fn (global-element element changes) (println |Changes: changes)
             render-app!
@@ -628,7 +628,7 @@
                   url-parse (location-href) true
                   , 'app.client-util/UrlParseResultHost
               decode-map-as
-                to-calcit-data $ url-obj :query
+                calcit.js/to-calcit-data $ url-obj :query
                 Map String String
           :examples $ []
           :schema $ quote $ Fn
@@ -2333,13 +2333,13 @@
                               do (.scroll-into-view target)
                                 let
                                     s $ .-style target
-                                  -> s .-opacity $ set! |1
-                                  -> s .-background-color $ set! $ hsl 0 0 100 0.4
-                                  -> s .-padding $ set! "|0px 8px"
+                                  -> s .-opacity $ calcit.js/set! |1
+                                  -> s .-background-color $ calcit.js/set! $ hsl 0 0 100 0.4
+                                  -> s .-padding $ calcit.js/set! "|0px 8px"
                                   js/setTimeout
                                     fn ()
-                                      -> s .-background-color $ set! $ hsl 0 0 100 0
-                                      -> s .-transition-duration $ set! |1000ms
+                                      -> s .-background-color $ calcit.js/set! $ hsl 0 0 100 0
+                                      -> s .-transition-duration $ calcit.js/set! |1000ms
                                     , 100
                             (:none) (js/console.warn "|found no target for:" id)
                         fn (error) (js/console.error error)
@@ -5338,7 +5338,7 @@
           :code $ quote $ defn text-width* (content font-size font-family)
             let
                 context $ ctx
-              set! (.-font context) (str font-size "|px " font-family)
+              calcit.js/set! (.-font context) (str font-size "|px " font-family)
               decode-map-as
                 .-width $ .measure-text context content
                 , 'Number
@@ -6317,7 +6317,7 @@
           :schema $ quote $ Map Tag Dynamic
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             let
                 configs $ decode-map-as
                   .unwrap-or (get initial-db :configs) {}
@@ -6510,7 +6510,7 @@
         'watch-file! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn watch-file! ()
             gaze
-              js-array storage-file $ node/path-join (node/cwd) |deps.cirru
+              calcit.js/js-array storage-file $ node/path-join (node/cwd) |deps.cirru
               fn (error watcher)
                 if
                   .some? $ app.schema/optional-legacy-value error
@@ -7359,7 +7359,7 @@
         'number-prefix? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn number-prefix? (text)
             let
-                pattern $ js-cast (new js/RegExp |^-?\d) 'app.theme.star-trail/RegexHost
+                pattern $ js-cast (calcit.js/new js/RegExp |^-?\d) 'app.theme.star-trail/RegexHost
               .test pattern text
           :examples $ []
           :schema $ quote $ Fn String (-> Bool) (:features :js-ffi)
