@@ -41,7 +41,7 @@ You may try with my project templates:
 - simple virtual DOM playground [calcit-workflow](https://github.com/mvc-works/calcit-workflow)
 - a toy Node.js script [calcit-nodejs-workflow](https://github.com/mvc-works/calcit-nodejs-workflow)
 
-To build this checkout, pair Calcit CLI and `@calcit/procs` at 0.60.1, reinstall dependencies, and rebuild both the server and the page. The module graph uses gen-code 0.0.36, WS-EDN 0.3.12 and JS-FFI 0.2.34, and the matching released Respo and Recollect versions. Stop the local server before updating, restart it after rebuilding, and reload each open editor page.
+To build this checkout, pair Calcit CLI and `@calcit/procs` at 0.61.0, reinstall dependencies, and rebuild both the server and the page. The module graph uses gen-code 0.0.36, WS-EDN 0.3.12 and JS-FFI 0.2.34, and the matching released Respo and Recollect versions. Stop the local server before updating, restart it after rebuilding, and reload each open editor page.
 
 The installed Calcit CLI must match the target project's version in `deps.cirru`. The editor uses that CLI to prepare source views and save changes; a version mismatch can prevent the project from opening. Upgrade the project first or run the editor with its matching CLI.
 
