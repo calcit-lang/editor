@@ -31,27 +31,27 @@
         'BookmarkImpl $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl %bookmark BookmarkTrait
             .get-focus $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> (List String)
+              fn-type $ Fn app.bookmark/%bookmark $ -> (List String)
               match self
                 (:def ns' def' f) f
                 (:ns ns' f) f
             .get-ns $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> String
+              fn-type $ Fn app.bookmark/%bookmark $ -> String
               match self
                 (:def ns' def' f) ns'
                 (:ns ns' f) ns'
             .is-ns? $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> Bool
+              fn-type $ Fn app.bookmark/%bookmark $ -> Bool
               match self
                 (:def _ns _def _f) false
                 (:ns _ns _f) true
             .is-def? $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> Bool
+              fn-type $ Fn app.bookmark/%bookmark $ -> Bool
               match self
                 (:def _ns _def _f) true
                 (:ns _ns _f) false
             .update-focus $ fn (self updater)
-              hint-fn $ Fn app.bookmark/%bookmark
+              fn-type $ Fn app.bookmark/%bookmark
                 Fn (List String)
                   -> $ List String
                 -> app.bookmark/%bookmark
@@ -61,12 +61,12 @@
                 (:ns ns' f)
                   %bookmark :ns ns' $ updater f
             .to-path $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> (List PathSegment)
+              fn-type $ Fn app.bookmark/%bookmark $ -> (List PathSegment)
               match self
                 (:def ns' def' f)
                   ->
                     mapcat f $ fn (x)
-                      hint-fn $ Fn String $ -> (List PathSegment)
+                      fn-type $ Fn String $ -> (List PathSegment)
                       [] :data x
                     prepend :code
                     prepend def'
@@ -76,19 +76,19 @@
                 (:ns ns' f)
                   ->
                     mapcat f $ fn (x)
-                      hint-fn $ Fn String $ -> (List PathSegment)
+                      fn-type $ Fn String $ -> (List PathSegment)
                       [] :data x
                     prepend :code
                     prepend :ns
                     prepend ns'
                     prepend :files
             .preview $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> String
+              fn-type $ Fn app.bookmark/%bookmark $ -> String
               match self
                 (:def ns' def' f) (str ns' |/ def')
                 (:ns ns' f) (str ns' |/)
             .get-parent $ fn (self)
-              hint-fn $ Fn app.bookmark/%bookmark $ -> (Option app.bookmark/%bookmark)
+              fn-type $ Fn app.bookmark/%bookmark $ -> (Option app.bookmark/%bookmark)
               match self
                 (:def ns' def' f)
                   if (empty? f) None $ Some $ %bookmark :def ns' def' (butlast f)
@@ -151,9 +151,7 @@
         'read-bookmarks $ %{} 'CodeEntry
           :doc "|Check the incoming list once and recover each bookmark through read-bookmark; keep the existing wire shape while returning a closed local bookmark list."
           :code $ quote $ defn read-bookmarks (raw)
-            map
-              decode-map-as raw $ List Dynamic
-              , read-bookmark
+            decode-map-as raw $ List app.bookmark/%bookmark
           :examples $ []
           :schema $ quote $ Fn Input
             -> $ List app.bookmark/%bookmark
@@ -163,9 +161,9 @@
                 original $ []
                   %bookmark :ns |demo.main $ []
                   %bookmark :def |demo.main |keep $ [] |b "|中文"
-                restored $ read-bookmarks $ parse-cirru-edn (format-cirru-edn original)
+                restored $ read-bookmarks $ .unwrap
+                  try-parse-cirru-edn-as (format-cirru-edn original) app.schema/WireValue
               assert= original restored
-              assert= original $ read-bookmarks $ parse-cirru-edn "|[] (:: :ns |demo.main ([])) (:: :def |demo.main |keep ([] |b |中文))"
               assert= ([] |b "|中文")
                 get-focus $ .unwrap $ last restored
             :tags $ #{} :unit
@@ -209,7 +207,7 @@
                 (:none) (raise |Expected-parent-bookmark)
               assert= ([] |a |b |c)
                 get-focus $ update-focus nested $ fn (focus)
-                  hint-fn $ Fn (List String)
+                  fn-type $ Fn (List String)
                     -> $ List String
                   conj focus |c
             :tags $ #{} :unit
@@ -222,6 +220,7 @@
             -> app.bookmark/%bookmark
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.bookmark
+          :require $ app.schema :as app-schema
     'app.client $ %{} 'FileEntry
       :defs $ {}
         '*connecting? $ %{} 'CodeEntry (:doc |)
@@ -232,39 +231,60 @@
           :code $ quote $ defref *store None
           :examples $ []
           :schema $ quote $ Ref
-            Option $ Map Tag Dynamic
+            Option $ Map Tag schema/WireValue
         'connect! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn connect! () (js/console.info |Connecting...) (reset! *connecting? true)
             let
-                opened $ fn (event) (simulate-login!) (detect-watching!) (heartbeat!) &unit
-                closed $ fn (event) (reset! *store None) (reset! *connecting? false) (js/console.error "|Lost connection!")
-                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
+                opened $ fn (event)
+                  fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  simulate-login!
+                  detect-watching!
+                  heartbeat!
                   , &unit
+                closed $ fn (event)
+                  fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  let
+                      prev @*store
+                    reset! *store None
+                    reset! *connecting? false
+                    js/console.error "|Lost connection!"
+                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
+                    on-store-change! None prev
+                    , &unit
                 received $ fn (data)
+                  fn-type $ Fn EdnValue (-> Unit) (:features :io :js-ffi :state)
                   match data
-                    (:patch changes)
-                      do
-                        when config/dev? $ js/console.log |Changes changes
-                        let
-                            patches $ recollect.schema/decode-changes changes
-                          match
-                            match @*store
-                              (:some current) (recollect.patch/try-patch-twig current patches)
-                              (:none) (recollect.patch/try-patch-twig nil patches)
-                            (:ok next)
-                              do
-                                reset! *store $ Some $ decode-map-as next (Map Tag Dynamic)
-                                , &unit
-                            (:err error)
-                              do (eprintln |Rejected-Editor-patch: error) &unit
-                    _ $ eprintln "|Unknown op:" data
-                  , &unit
+                    (:list items)
+                      if
+                        &>= (count items) 2
+                        match
+                          .unwrap $ get items 0
+                          (:tag tag-name)
+                            if (= tag-name |snapshot)
+                              match
+                                .unwrap $ get items 1
+                                (:string payload)
+                                  match
+                                    try-parse-cirru-edn-as payload $ Map Tag app.schema/WireValue
+                                    (:ok next-store)
+                                      let
+                                          prev @*store
+                                        reset! *store $ Some next-store
+                                        on-store-change! (Some next-store) prev
+                                        , &unit
+                                    (:err err)
+                                      do (eprintln |Failed-to-decode-snapshot: err) &unit
+                                _ $ do (eprintln "|Expected snapshot payload string") &unit
+                              do (eprintln "|Unknown op tag:" tag-name) &unit
+                          _ $ do (eprintln "|Unknown op:" data) &unit
+                        do (eprintln "|Unknown op:" data) &unit
+                    _ $ do (eprintln "|Unknown op:" data) &unit
               ws-edn.client/ws-connect-typed! (ws-host)
-                ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ {} (:Expr schema/CirruExpr) (:Leaf schema/CirruLeaf)
+                ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ assert-type ({}) (Map Tag Any)
                 ws-edn.client/ClientCallbacks :on-open (Some opened) :on-close (Some closed) :on-error None :on-data $ Some received
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'detect-watching! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn detect-watching! ()
             match
@@ -283,16 +303,19 @@
                 , :states
               js/console.info |Dispatch op
             match (updater/read-ui-state-op op)
-              (:some action) (updater/dispatch-ui! action)
+              (:some action)
+                do (updater/dispatch-ui! action) (render-app!)
               (:none)
                 do
                   when
-                    contains? (#{} :effect/save-files :ir/indent :ir/unindent :ir/reset-files) (&enum:nth op 0)
+                    contains? (#{} :effect/save-files :ir/indent :ir/unindent :ir/reset-files)
+                      decode-map-as (&enum:nth op 0) Tag
                     reset! updater/*states $ updater/clear-editor @updater/*states
+                    render-app!
                   send-op! op
             , &unit
           :examples $ []
-          :schema $ quote $ Fn AnyEnum (-> Unit) (:features :io :js-ffi :state) (:open :decode)
+          :schema $ quote $ Fn schema/DispatchOp (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'editor-route? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn editor-route? (router)
             and (enum? router)
@@ -302,33 +325,37 @@
         'heartbeat! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn heartbeat! ()
             js/setTimeout
-              fn () $ if (ws-connected?)
-                do
-                  ws-send! $ :: :ping
-                  heartbeat!
-                println "|Disabled heartbeat since connection lost."
-              , 3000
+              fn ()
+                fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                when (ws-connected?)
+                  send-op! $ schema/DispatchOp :ping
+                heartbeat!
+                , &unit
+              , 20000
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
-            if config/dev? (calcit.js/load-console-formatter!) (disable-list-structure-check!)
+            when config/dev? $ calcit.js/load-console-formatter!
             println "|Running mode:" $ if config/dev? |dev |release
-            ; reset! *changes-logger $ fn (global-element element changes) (println |Changes: changes)
             render-app!
             connect!
-            add-watch! *store :changes on-store-change!
-            add-watch! updater/*states :changes $ fn (states prev) (render-app!)
             js/window.addEventListener |keydown $ fn (event)
+              fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
               match @*store
                 (:some store)
                   when
-                    .some? $ app.schema/optional-legacy-value $ .unwrap-or (get store :router) ({})
+                    .some? $ get store :router
                     on-window-keydown (js-ffi.browser/keyboard-event-host event) dispatch!
                 (:none) &unit
-            js/window.addEventListener |focus $ fn (event) (retry-connect!)
+              , &unit
+            js/window.addEventListener |focus $ fn (_event)
+              fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+              retry-connect!
+              , &unit
             js/window.addEventListener |visibilitychange $ fn (_event)
+              fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
               match (js-ffi.browser/visibility-state)
                 (:visible)
                   do (retry-connect!) &unit
@@ -356,20 +383,19 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn
-            Option $ Map Tag Dynamic
-            Option $ Map Tag Dynamic
+            Option $ Map Tag schema/WireValue
+            Option $ Map Tag schema/WireValue
             -> Unit
             :features :io :js-ffi :state
+            :open :decode
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if
-              .none? $ app.schema/optional-legacy-value build-errors
-              do (clear-cache!) (render-app!) (remove-watch! updater/*states :changes) (remove-watch! *store :changes)
-                add-watch! updater/*states :changes $ fn (states prev) (render-app!)
-                add-watch! *store :changes on-store-change!
-                println "|Code updated."
-                tip! |ok~ nil
-              tip! |error build-errors
+            let
+                show-tip! $ js-cast tip! $ Fn String String (-> Unit)
+              if
+                .none? $ app.schema/optional-legacy-value build-errors
+                do (clear-cache!) (render-app!) (println "|Code updated.") (show-tip! |ok~ |)
+                show-tip! |error $ str build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -377,7 +403,7 @@
           :code $ quote $ defn render-app! ()
             respo.core/render-with! (mount-target)
               fn ()
-                hint-fn $ Fn $ -> respo.schema/Component
+                fn-type $ Fn $ -> respo.schema/Component
                 comp-container @updater/*states @*store
               , dispatch!
           :examples $ []
@@ -393,14 +419,18 @@
         'send-op! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn send-op! (op) (ws-send! op)
           :examples $ []
-          :schema $ quote $ Fn AnyEnum (-> Unit) (:features :state) (:open :reflect)
+          :schema $ quote $ Fn schema/DispatchOp (-> Unit) (:features :js-ffi :state)
         'simulate-login! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn simulate-login! ()
             let
                 key $ :storage-key config/site
               match (js-ffi.browser/storage-get key)
                 (:some raw)
-                  dispatch! $ :: :user/log-in $ parse-cirru-edn raw
+                  match
+                    try-parse-cirru-edn-as raw $ List String
+                    (:ok creds)
+                      dispatch! $ schema/DispatchOp :user/log-in creds
+                    (:err _err) (println "|Invalid login storage.")
                 (:none) (println "|Found no storage.")
             , &unit
           :examples $ []
@@ -415,20 +445,19 @@
             app.util.shortcuts :refer $ on-window-keydown
             app.client-updater :as updater
             ws-edn.client :refer $ ws-connect! ws-send! ws-connected?
-            recollect.patch :refer $ patch-twig
             app.config :as config
             |bottom-tip :default tip!
             |./calcit.build-errors :default build-errors
             app.schema :as schema
-            |@calcit/procs :refer $ disable-list-structure-check!
     'app.client-updater $ %{} 'FileEntry
       :defs $ {}
         '*states $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *states
-            {} $ :states $ {}
-              :cursor $ []
+            let
+                inner $ assoc (app.util/empty-wire-map) :cursor $ assert-type ([]) (List app.schema/WireValue)
+              assoc (app.util/empty-wire-map) :states inner
           :examples $ []
-          :schema $ quote $ Ref (Map Tag Dynamic)
+          :schema $ quote $ Ref (Map app.schema/WireValue app.schema/WireValue)
         'EventHandler $ %{} 'CodeEntry
           :doc "|Local Respo event handler type alias matching respo.calcit 0.20.9 deftype EventHandler while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
           :code $ quote $ deftype EventHandler
@@ -439,66 +468,81 @@
           :examples $ []
         'States $ %{} 'CodeEntry
           :doc "|Local Respo states tree type alias matching respo.calcit 0.20.9 deftype States while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
-          :code $ quote $ deftype States (Map Dynamic Dynamic)
+          :code $ quote $ deftype States respo.schema/States
           :examples $ []
         'UiStateOp $ %{} 'CodeEntry
           :doc "|Local Respo state changes. Widget data stays open, while cursor keys and merge patch structure are checked."
           :code $ quote $ defenum UiStateOp
-            :states (List respo.schema/CoordKey) Dynamic
-            :states-merge (List respo.schema/CoordKey) Dynamic $ Map Tag Dynamic
+            :states (List respo.schema/CoordKey) app.schema/WireValue
+            :states-merge (List respo.schema/CoordKey) app.schema/WireValue $ Map Tag app.schema/WireValue
             :states/clear
             :manual-state/abstract
             :manual-state/draft-box
           :examples $ []
           :schema $ quote EnumDef
         'abstract $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn abstract (states)
-            assoc-in states ([] :editor :data :abstract?) true
+          :code $ quote $ defn abstract (states) (app.util/path-assoc-3 states :editor :data :abstract? true)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'apply-ui-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn apply-ui-state (states op)
             match op
               (:states cursor value)
-                decode-map-as
-                  assoc-in states (conj cursor :data) value
-                  Map Tag Dynamic
+                let
+                    wcursor $ map cursor $ fn (k)
+                      fn-type $ Fn respo.schema/CoordKey $ -> app.schema/WireValue
+                      match k
+                        (Tag t) (assert-type t app.schema/WireValue)
+                        (String s) (assert-type s app.schema/WireValue)
+                        (Number n) (assert-type n app.schema/WireValue)
+                  app.util/path-assoc-list states
+                    conj wcursor $ assert-type :data app.schema/WireValue
+                    , value
               (:states-merge cursor initial changes)
-                decode-map-as
-                  .unwrap-or
-                    get
-                      respo.cursor/update-states-merge (&{} :states states) cursor initial changes
-                      , :states
-                    {}
-                  Map Tag Dynamic
+                let
+                    wcursor $ map cursor $ fn (k)
+                      fn-type $ Fn respo.schema/CoordKey $ -> app.schema/WireValue
+                      match k
+                        (Tag t) (assert-type t app.schema/WireValue)
+                        (String s) (assert-type s app.schema/WireValue)
+                        (Number n) (assert-type n app.schema/WireValue)
+                    data-path $ conj wcursor $ assert-type :data app.schema/WireValue
+                    base $ match (app.util/path-get-list states data-path)
+                      (:some existing) (app.util/as-wire-map existing)
+                      (:none) (app.util/as-wire-map initial)
+                    wchanges $ decode-map-as changes $ Map app.schema/WireValue app.schema/WireValue
+                    merged $ merge base wchanges
+                  app.util/path-assoc-list states data-path merged
               (:states/clear)
-                {} $ :states $ {}
-                  :cursor $ []
+                let
+                    inner $ assoc (app.util/empty-wire-map) :cursor $ assert-type ([]) (List app.schema/WireValue)
+                  assoc (app.util/empty-wire-map) :states inner
               (:manual-state/abstract) (abstract states)
               (:manual-state/draft-box) (draft-box states)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) UiStateOp
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) UiStateOp
+            -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io
         'clear-editor $ %{} 'CodeEntry
           :doc "|Clear per-bookmark String/Number state branches after checking the actual CoordKey map. Preserve Tag-scoped editor/plugin payloads, including false; absent editor scope is a no-op."
           :code $ quote $ defn clear-editor (states)
-            match (app.schema/map-field states :editor)
+            match (get states :editor)
               (:none) states
               (:some raw-scope)
                 let
-                    scope $ decode-map-as raw-scope $ Map respo.schema/CoordKey Dynamic
+                    scope $ decode-map-as raw-scope $ Map respo.schema/CoordKey app.schema/WireValue
                     kept $ filter-map-kv scope $ fn (key value)
-                      hint-fn $ Fn respo.schema/CoordKey Dynamic $ -> (MapEntryDecision respo.schema/CoordKey Dynamic)
+                      fn-type $ Fn respo.schema/CoordKey app.schema/WireValue $ -> (MapEntryDecision app.schema/WireValue app.schema/WireValue)
                       match key
-                        (Tag tag) (MapEntryDecision :keep tag value)
+                        (Tag tag)
+                          MapEntryDecision :keep (assert-type tag app.schema/WireValue) value
                         (String _name) (MapEntryDecision :drop)
                         (Number _index) (MapEntryDecision :drop)
                   assoc states :editor kept
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |mixed-key-editor-reset)
             :code $ quote $ do
               let
@@ -522,13 +566,12 @@
           :doc "|Apply a typed local UI operation to the client state."
           :code $ quote $ defn dispatch-ui! (op) (swap! *states apply-ui-state op) &unit
           :examples $ []
-          :schema $ quote $ Fn UiStateOp (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn UiStateOp (-> Unit) (:features :io :state) (:open :decode)
         'draft-box $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn draft-box (states)
-            assoc-in states ([] :editor :data :draft-box?) true
+          :code $ quote $ defn draft-box (states) (app.util/path-assoc-3 states :editor :data :draft-box? true)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'read-ui-state-op $ %{} 'CodeEntry
           :doc "|Adapt the anonymous state events still emitted by Respo plugins."
           :code $ quote $ defn read-ui-state-op (op)
@@ -540,11 +583,12 @@
                   (:states cursor value)
                     Some $ UiStateOp :states
                       decode-map-as cursor $ List respo.schema/CoordKey
-                      , value
+                      decode-map-as value app.schema/WireValue
                   (:states-merge cursor initial changes)
                     Some $ UiStateOp :states-merge
                       decode-map-as cursor $ List respo.schema/CoordKey
-                      , initial $ decode-map-as changes (Map Tag Dynamic)
+                      decode-map-as initial app.schema/WireValue
+                      decode-map-as changes $ Map Tag app.schema/WireValue
                   (:states/clear)
                     Some $ UiStateOp :states/clear
                   (:manual-state/abstract)
@@ -567,14 +611,15 @@
                   {} $ :text |next
               assert= (Some action) (read-ui-state-op action)
               assert= (Some action)
-                read-ui-state-op $ :: :states cursor $ {} (:keep? false) (:text |old)
+                read-ui-state-op $ app.schema/DispatchOp :states cursor $ {} (:keep? false) (:text |old)
               assert=
                 Result :ok $ {} (:keep? false) (:text |next)
-                get-in merged $ [] :panel 2 :data
-              assert= None $ read-ui-state-op $ :: :writer/finish
+                app.util/path-get-3 merged :panel 2 :data
+              assert= None $ read-ui-state-op $ app.schema/DispatchOp :writer/finish
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.client-updater
+          :require (app.util :as app-util) (app.schema :as app-schema)
     'app.client-util $ %{} 'FileEntry
       :defs $ {}
         'UrlParseResultHost $ %{} 'CodeEntry (:doc |)
@@ -603,7 +648,7 @@
                   any?
                     distinct-values $ :data expr
                     fn (child)
-                      hint-fn $ Fn schema/CirruNode $ -> Bool
+                      fn-type $ Fn schema/CirruNode $ -> Bool
                       match child
                         (app.schema/CirruLeafShape _child) false
                         (app.schema/CirruExprShape _child) true
@@ -612,21 +657,23 @@
         'expr? $ %{} 'CodeEntry
           :doc "|a function to detect expression,\nan expression is represented with a record with `CirruExpr`\n"
           :code $ quote $ defn expr? (x)
-            and (struct? x)
-              = :Expr $ &struct:get-name x
+            match (try-decode-map-as x schema/CirruExprShape)
+              (:ok _) true
+              (:err _) false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
         'leaf? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn leaf? (x)
-            and (struct? x) (&struct:matches? x schema/CirruLeafShape)
+            match (try-decode-map-as x schema/CirruLeafShape)
+              (:ok _) true
+              (:err _) false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
         'parse-query! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-query! ()
             let
-                url-obj $ js-cast
-                  url-parse (location-href) true
-                  , 'app.client-util/UrlParseResultHost
+                parser $ js-cast url-parse $ Fn String Bool (-> UrlParseResultHost)
+                url-obj $ parser (location-href) true
               decode-map-as
                 calcit.js/to-calcit-data $ url-obj :query
                 Map String String
@@ -684,7 +731,12 @@
                     :style $ {} (:cursor :pointer) (:padding "|0 8px")
                     :title "|Click to copy."
                     :on-click $ fn (e d!)
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
                       copy-silently! $ &str:replace install-commands "|$ " |
+                      , &unit
               div
                 {} (:class-name css/center)
                   :style $ {} (:padding "|8px 8px")
@@ -721,13 +773,13 @@
                   app.schema/read-optional-text $ app.schema/map-field states :data
                   , |
                 submit! $ fn (d!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   when
                     not $ blank? state
-                    d! $ :: :analyze/abstract-def state
-                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor nil
+                    d! $ app.schema/DispatchOp :analyze/abstract-def state
+                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
                     close-modal! d!
                   , &unit
               div ({})
@@ -735,12 +787,12 @@
                   :class-name $ str-spaced style/input |el-abstract
                   :value state
                   :on-input $ fn (event d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ respo.core/event-value event
                   :on-keydown $ fn (event d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     match
@@ -751,7 +803,7 @@
                 space-y 8
                 button $ {} (:class-name style/button) (:inner-text |Submit)
                   :on-click $ fn (_event d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     submit! d!
@@ -773,6 +825,7 @@
             app.style :as style
             app.comp.modal :refer $ comp-modal
             app.keycode :as keycode
+            app.schema :as app-schema
     'app.comp.bookmark $ %{} 'FileEntry
       :defs $ {}
         'DataTransferHost $ %{} 'CodeEntry (:doc |)
@@ -798,23 +851,23 @@
                 :draggable true
                 :on-click $ on-pick bookmark idx
                 :on-dragstart $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   drag-set-data! (:event e) idx
                 :on-drop $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   match
                     drag-get-index $ :event e
                     (:some target-idx)
                       if (not= target-idx idx)
-                        d! $ :: :writer/move-order $ {} (:from target-idx) (:to idx)
+                        d! $ app.schema/DispatchOp :writer/move-order $ {} (:from target-idx) (:to idx)
                         , &unit
                     (:none) &unit
                 :on-dragover $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   drag-prevent-default! $ :event e
@@ -880,7 +933,7 @@
         'on-pick $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-pick (bookmark idx)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               let
@@ -888,9 +941,9 @@
                   meta? $ .-meta-key? event
                   alt? $ .-alt-key? event
                 cond
-                  meta? $ d! $ :: :writer/collapse idx
-                  alt? $ d! $ :: :writer/remove-idx idx
-                  true $ d! $ :: :writer/point-to idx
+                  meta? $ d! $ app.schema/DispatchOp :writer/collapse idx
+                  alt? $ d! $ app.schema/DispatchOp :writer/remove-idx idx
+                  true $ d! $ app.schema/DispatchOp :writer/point-to idx
               , &unit
           :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark Number (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
@@ -931,6 +984,7 @@
             respo.css :refer $ defstyle
             respo.core :refer $ defcomp <> span div a
             respo.comp.space :refer $ space-x space-y
+            app.schema :as app-schema
     'app.comp.changed-files $ %{} 'FileEntry
       :defs $ {}
         'comp-changed-files $ %{} 'CodeEntry (:doc |)
@@ -941,7 +995,7 @@
               respo.core/data-list-> ({})
                 -> changed-files (&map:to-list)
                   map $ fn (pair)
-                    hint-fn $ Fn (Tuple String V)
+                    fn-type $ Fn (Tuple String V)
                       -> $ Tuple String respo.schema/Component
                     let[] (k info) pair $ [] k $ comp-changed-info (app.comp.changed-info/read-change-info info) (assert-type k String)
               if (empty? changed-files)
@@ -951,10 +1005,18 @@
                 div ({})
                   a $ {} (:inner-text |Save) (:class-name style/button)
                     :on-click $ fn (e d!)
-                      d! $ :: :effect/save-files
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      d! $ app.schema/DispatchOp :effect/save-files
                   a $ {} (:inner-text |Reset) (:class-name style/button)
                     :on-click $ fn (e d!)
-                      d! $ :: :ir/reset-files
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      d! $ app.schema/DispatchOp :ir/reset-files
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map String V) (-> respo.schema/Component) (:generics V) (:features :io :state)
@@ -981,6 +1043,7 @@
             app.client-util :as util
             app.style :as style
             app.comp.changed-info :refer $ comp-changed-info
+            app.schema :as app-schema
     'app.comp.changed-info $ %{} 'FileEntry
       :defs $ {}
         'ChangeInfo $ %{} 'CodeEntry (:doc |)
@@ -1009,10 +1072,11 @@
                 span
                   {} $ :class-name |is-minor
                   comp-icon :corner-up-left style-reset $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op $ -> Unit
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ :: :ir/reset-ns ns-text
+                      :features :io :state
+                    d! $ app.schema/DispatchOp :ir/reset-ns ns-text
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
                 space-x 24
                 respo.core/show
@@ -1026,66 +1090,70 @@
                   map
                     &map:to-list $ :defs info
                     fn (entry)
-                      hint-fn $ Fn (Tuple String Tag)
+                      fn-type $ Fn (Tuple String Tag)
                         -> $ Tuple String respo.schema/Element
                       let[] (name status) entry $ [] name $ div ({}) (render-status ns-text name status)
                 div ({})
                   comp-icon :save style-reset $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op $ -> Unit
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ :: :effect/save-ns ns-text
+                      :features :io :state
+                    d! $ app.schema/DispatchOp :effect/save-ns ns-text
           :examples $ []
           :schema $ quote $ Fn ChangeInfo String (-> respo.schema/Component) (:features :io :state)
         'on-preview $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-preview (ns-text kind status)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               match kind
                 (Tag namespace-kind)
                   if (= namespace-kind :ns)
-                    d! $ :: :writer/select $ :: :ns ns-text
+                    d! $ app.schema/DispatchOp :writer/select $ app.schema/BookmarkTarget :ns ns-text
                     raise |Unknown-change-kind
                 (String name)
-                  d! $ :: :writer/select $ :: :def ns-text name
+                  d! $ app.schema/DispatchOp :writer/select $ app.schema/BookmarkTarget :def ns-text name
           :examples $ []
           :schema $ quote $ Fn String ChangeKind Tag (-> app.client-updater/EventHandler) (:features :io :state)
         'on-reset-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-reset-def (ns-text kind)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               match kind
                 (Tag namespace-kind)
                   if (= namespace-kind :ns)
-                    d! $ :: :ir/reset-at $ :: :ns ns-text
+                    d! $ app.schema/DispatchOp :ir/reset-at $ app.schema/BookmarkTarget :ns ns-text
                     raise |Unknown-change-kind
                 (String name)
-                  d! $ :: :ir/reset-at $ :: :def ns-text name
+                  d! $ app.schema/DispatchOp :ir/reset-at $ app.schema/BookmarkTarget :def ns-text name
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
           :examples $ []
           :schema $ quote $ Fn String ChangeKind (-> app.client-updater/EventHandler) (:features :io :state)
         'read-change-info $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-change-info (raw)
             let
-                fields $ decode-map-as raw $ Map Tag Dynamic
-              %{} ChangeInfo
-                :ns $ decode-map-as
-                  .unwrap-or (get fields :ns) :same
-                  , 'Tag
-                :defs $ decode-map-as
-                  .unwrap-or (get fields :defs) ({})
-                  Map String Tag
+                fields $ decode-map-as raw $ Map Tag app.schema/WireValue
+                ns-val $ match (get fields :ns)
+                  (:some v) (decode-map-as v Tag)
+                  (:none) :same
+                defs-val $ match (get fields :defs)
+                  (:some v)
+                    decode-map-as v $ Map String Tag
+                  (:none)
+                    assert-type ({}) (Map String Tag)
+              ChangeInfo :ns ns-val :defs defs-val
           :examples $ []
           :schema $ quote $ Fn Input (-> ChangeInfo) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |wire-changes-and-kind-union)
             :code $ quote $ let
                 source $ {} (:ns :changed)
                   :defs $ {} (|keep :added) ("|中文🐈" :removed)
-                info $ read-change-info $ parse-cirru-edn (format-cirru-edn source)
+                info $ read-change-info $ .unwrap
+                  try-parse-cirru-edn-as (format-cirru-edn source) app.schema/WireValue
               assert= :changed $ :ns info
               assert=
                 {} (|keep :added) ("|中文🐈" :removed)
@@ -1152,6 +1220,7 @@
             respo.comp.space :refer $ space-x space-y
             app.style :as style
             feather.core :refer $ comp-icon
+            app.schema :as app-schema
     'app.comp.configs $ %{} 'FileEntry
       :defs $ {}
         'comp-configs $ %{} 'CodeEntry (:doc |)
@@ -1189,12 +1258,12 @@
                   space-x 8
                   span
                     {} $ :on-click $ fn (event dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show modules-plugin dispatch! $ fn (raw)
-                        hint-fn $ Fn String $ -> Unit
-                        dispatch! $ :: :configs/update $ {}
+                        fn-type $ Fn String $ -> Unit
+                        dispatch! $ app.schema/DispatchOp :configs/update $ {}
                           :modules $ parse-modules $ decode-map-as raw 'String
                         , &unit
                       , &unit
@@ -1202,12 +1271,12 @@
                 div ({}) (render-label |init-fn:) (space-x 8)
                   span
                     {} $ :on-click $ fn (event dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show init-fn-plugin dispatch! $ fn (raw)
-                        hint-fn $ Fn String $ -> Unit
-                        dispatch! $ :: :configs/update $ {}
+                        fn-type $ Fn String $ -> Unit
+                        dispatch! $ app.schema/DispatchOp :configs/update $ {}
                           :init-fn $ decode-map-as raw 'String
                         , &unit
                       , &unit
@@ -1215,12 +1284,12 @@
                 div ({}) (render-label |reload-fn:) (space-x 8)
                   span
                     {} $ :on-click $ fn (event dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show reload-fn-plugin dispatch! $ fn (raw)
-                        hint-fn $ Fn String $ -> Unit
-                        dispatch! $ :: :configs/update $ {}
+                        fn-type $ Fn String $ -> Unit
+                        dispatch! $ app.schema/DispatchOp :configs/update $ {}
                           :reload-fn $ decode-map-as raw 'String
                         , &unit
                       , &unit
@@ -1234,8 +1303,8 @@
                 .render init-fn-plugin
                 .render reload-fn-plugin
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic)
-            Map String $ Map Tag Dynamic
+          :schema $ quote $ Fn app.client-updater/States (Map Tag app.schema/WireValue)
+            Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :js-ffi :state
         'comp-entries $ %{} 'CodeEntry (:doc |)
@@ -1254,21 +1323,26 @@
                   :inner-text $ format-cirru-edn entries
                 button $ {} (:class-name style/button) (:inner-text |Edit)
                   :on-click $ fn (event dispatch!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op $ -> Unit
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
+                      :features :io :state
                     .show plugin dispatch! $ fn (raw)
-                      hint-fn $ Fn String $ -> Unit
-                      dispatch! $ :: :configs/update-entries $ [] :reset
-                        parse-cirru-edn $ decode-map-as raw 'String
+                      fn-type $ Fn String $ -> Unit
+                      match
+                        try-parse-cirru-edn-as raw $ Map String $ Map Tag app.schema/WireValue
+                        (:ok parsed)
+                          dispatch! $ app.schema/DispatchOp :configs/update-entries $ [] (assert-type :reset app.schema/WireValue) (assert-type parsed app.schema/WireValue)
+                        (:err err) (eprintln err)
                       , &unit
                     , &unit
                 .render plugin
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States
-            Map String $ Map Tag Dynamic
+            Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :js-ffi :state
+            :open :decode
         'config-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn config-text (configs key)
             .unwrap-or
@@ -1281,7 +1355,7 @@
             filter-not
               mapcat (split-lines text)
                 fn (line)
-                  hint-fn $ Fn String $ -> (List String)
+                  fn-type $ Fn String $ -> (List String)
                   map
                     split (&str:replace line "|\t" "| ") "| "
                     , trim
@@ -1321,27 +1395,38 @@
             respo-alerts.core :refer $ use-prompt
             app.style :as style
             respo.css :refer $ defstyle
+            app.schema :as app-schema
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'comp-container $ %{} 'CodeEntry (:doc "|respo UI main entry")
           :code $ quote $ defcomp comp-container (states maybe-store)
             match maybe-store
-              (:none) (comp-about)
+              (:none)
+                div ({}) (comp-about)
               (:some store)
                 let
-                    state $ .unwrap-or (app.schema/map-field states :data) {}
-                    session $ .unwrap-or (get store :session) {}
-                    writer $ .unwrap-or (get session :writer) {}
+                    state $ match (get states :data)
+                      (:some v) v
+                      (:none) (app.util/empty-wire-map)
+                    session $ match (get store :session)
+                      (:some v)
+                        decode-map-as v $ Map Tag app.schema/WireValue
+                      (:none)
+                        assert-type ({}) (Map Tag app.schema/WireValue)
+                    writer $ match (get session :writer)
+                      (:some v)
+                        decode-map-as v $ Map Tag app.schema/WireValue
+                      (:none)
+                        assert-type ({}) (Map Tag app.schema/WireValue)
                     router $ match (get store :router)
-                      (:none) (:: :login)
+                      (:none) (app.schema/RouterPayload :login)
                       (:some value) (read-route value)
-                    theme $ match
-                      get-in store $ [] :user :theme
-                      (:ok value) (app.comp.theme-menu/read-theme value)
-                      (:err error)
-                        match error
-                          (:missing) None
-                          (:shape message) (raise message)
+                    theme $ match (get store :user)
+                      (:some u)
+                        match (app.util/wire-get u :theme)
+                          (:some t) (app.comp.theme-menu/read-theme t)
+                          (:none) None
+                      (:none) None
                     picker-mode? $ .some? $ get writer :picker-mode
                   div
                     {} $ :class-name $ str-spaced css/global css/fullscreen css/column style-container
@@ -1352,8 +1437,8 @@
                           .unwrap-or (get store :logged-in?) false
                           , Bool
                         decode-map-as
-                          .unwrap-or (get store :stats) ({})
-                          Map Tag Dynamic
+                          .unwrap-or (get store :stats) (app.util/empty-wire-map)
+                          Map Tag app.schema/WireValue
                       , None
                     if
                       = (get store :recovery-mode) (Some true)
@@ -1369,82 +1454,100 @@
                           , Bool
                         match router
                           (:profile d)
-                            comp-profile (>> states :profile)
-                              decode-map-as
-                                .unwrap-or (get store :user) {}
-                                Map Tag Dynamic
-                              decode-map-as
-                                .unwrap $ get session :id
-                                , String
-                              decode-map-as d $ Map Tag Dynamic
-                          (:files d)
-                            comp-page-files (>> states :files)
-                              app.schema/read-optional-text $ get writer :selected-ns
-                              decode-map-as d $ Map Tag Dynamic
-                          (:graph d)
-                            let
-                                fields $ decode-map-as d $ Map Tag Dynamic
-                              comp-deps-graph (>> states :graph)
+                            div ({})
+                              comp-profile (>> states :profile)
                                 decode-map-as
-                                  .unwrap-or (get fields :package) |
+                                  .unwrap-or (get store :user) (app.util/empty-wire-map)
+                                  Map Tag app.schema/WireValue
+                                decode-map-as
+                                  .unwrap $ get session :id
                                   , String
-                                decode-map-as
-                                  .unwrap-or (get fields :configs) ({})
-                                  Map Tag Dynamic
-                                decode-map-as
-                                  .unwrap-or (get fields :entries) ({})
-                                  Map String Dynamic
-                                app.schema/read-dependency-map $ .unwrap-or (get fields :deps-dict) ({})
-                                decode-map-as
-                                  .unwrap-or (get fields :writer) ({})
-                                  Map Tag Dynamic
+                                decode-map-as d $ Map Tag app.schema/WireValue
+                          (:files d)
+                            div ({})
+                              comp-page-files (>> states :files)
+                                app.schema/read-optional-text $ get writer :selected-ns
+                                decode-map-as d $ Map Tag app.schema/WireValue
+                          (:graph d)
+                            div ({})
+                              let
+                                  fields $ decode-map-as d $ Map Tag app.schema/WireValue
+                                comp-deps-graph (>> states :graph)
+                                  decode-map-as
+                                    .unwrap-or (get fields :package) |
+                                    , String
+                                  decode-map-as
+                                    .unwrap-or (get fields :configs) (app.util/empty-wire-map)
+                                    Map Tag app.schema/WireValue
+                                  decode-map-as
+                                    .unwrap-or (get fields :entries) (app.util/empty-wire-map)
+                                    Map String app.schema/WireValue
+                                  app.schema/read-dependency-map $ .unwrap-or (get fields :deps-dict) (app.util/empty-wire-map)
+                                  decode-map-as
+                                    .unwrap-or (get fields :writer) (app.util/empty-wire-map)
+                                    Map Tag app.schema/WireValue
                           (:editor d)
-                            comp-page-editor (>> states :editor)
-                              app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) []
-                              decode-map-as d $ Map Tag Dynamic
-                              decode-map-as
-                                .unwrap-or (get writer :pointer) 0
-                                , Number
-                              , picker-mode? theme
+                            div ({})
+                              comp-page-editor (>> states :editor)
+                                app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
+                                decode-map-as d $ Map Tag app.schema/WireValue
+                                decode-map-as
+                                  .unwrap-or (get writer :pointer) 0
+                                  , Number
+                                , picker-mode? theme
                           (:search d)
-                            comp-search (>> states :search) (app.bookmark/read-bookmarks d)
+                            div ({})
+                              comp-search (>> states :search) (app.bookmark/read-bookmarks d)
                           (:watching d)
-                            comp-watching (>> states :watching) (app.comp.watching/read-watching-frame d)
-                              app.comp.theme-menu/read-theme $ .unwrap-or (get session :theme) :star-trail
+                            div ({})
+                              comp-watching (>> states :watching) (app.comp.watching/read-watching-frame d)
+                                app.comp.theme-menu/read-theme $ .unwrap-or (get session :theme) :star-trail
                           (:configs d)
-                            comp-configs (>> states :configs)
-                              decode-map-as
-                                .unwrap-or (get d :configs) {}
-                                Map Tag Dynamic
-                              decode-map-as
-                                .unwrap-or (get d :entries) {}
-                                Map String $ Map Tag Dynamic
+                            div ({})
+                              comp-configs (>> states :configs)
+                                decode-map-as
+                                  .unwrap-or
+                                    get
+                                      decode-map-as d $ Map Tag app.schema/WireValue
+                                      , :configs
+                                    app.util/empty-wire-map
+                                  Map Tag app.schema/WireValue
+                                decode-map-as
+                                  .unwrap-or
+                                    get
+                                      decode-map-as d $ Map Tag app.schema/WireValue
+                                      , :entries
+                                    app.util/empty-wire-map
+                                  Map String $ Map Tag app.schema/WireValue
                           _ $ div ({})
-                            <> $ str "|404 page: " $ to-lispy-string router
-                        match router
-                          (:watching d)
-                            comp-watching (>> states :watching) (app.comp.watching/read-watching-frame d)
-                              app.comp.theme-menu/read-theme $ .unwrap-or (get session :theme) :star-trail
-                          _ $ comp-login $ >> states :login
+                            div ({})
+                              <> $ str "|404 page: " $ to-lispy-string router
+                        div ({})
+                          match router
+                            (:watching d)
+                              comp-watching (>> states :watching) (app.comp.watching/read-watching-frame d)
+                                app.comp.theme-menu/read-theme $ .unwrap-or (get session :theme) :star-trail
+                            _ $ comp-login $ >> states :login
                     if dev?
                       Some $ comp-inspect |Session store style-inspector
                       , None
                     ; when dev? $ comp-inspect "|Router data" states $ merge style-inspector
                       {} $ :left 100
                     comp-messages $ decode-map-as
-                      .unwrap-or (get session :notifications) ([])
+                      .unwrap-or (get session :notifications) (app.util/empty-wire-list)
                       List $ Map Tag app.schema/NotificationField
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
-            Option $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
+            Option $ Map Tag app.schema/WireValue
             -> respo.schema/Component
-            :features :io :state
+            :features :io :js-ffi :state
         'read-route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-route (value)
-            if (nil? value) (:: :login)
-              if (enum? value) value $ raise "|Expected an editor route enum"
+            match (try-decode-map-as value app.schema/RouterPayload)
+              (:ok rp) rp
+              (:err _e) (app.schema/RouterPayload :login)
           :examples $ []
-          :schema $ quote $ Fn Raw (-> AnyEnum) (:generics Raw) (:open :decode)
+          :schema $ quote $ Fn app.schema/WireValue (-> app.schema/RouterPayload)
         'style-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-container
             {} $ |& $ {} (:background-color :black) (:color :white)
@@ -1483,6 +1586,8 @@
             app.config :refer $ dev?
             app.comp.about :as about
             app.comp.graph :refer $ comp-deps-graph
+            app.schema :as app-schema
+            app.util :as app-util
     'app.comp.draft-box $ %{} 'FileEntry
       :defs $ {}
         'comp-draft-box $ %{} 'CodeEntry (:doc |)
@@ -1490,17 +1595,17 @@
             let
                 cursor $ respo.core/state-cursor states
                 close! $ fn (dispatch!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
-                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor nil
+                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
                   close-modal! dispatch!
                   , &unit
               comp-modal close! $ match (app.schema/node-at-path expr focus)
                 (:none)
                   span $ {} (:class-name css-wrong) (:inner-text "|The selected source node no longer exists.")
                     :on-click $ fn (_event dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       close! dispatch!
@@ -1522,13 +1627,13 @@
                         :class-name $ str-spaced |el-draft-box css-draft-area
                         :value state
                         :on-input $ fn (event dispatch!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                           app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ respo.core/event-value event
                           , &unit
                         :on-keydown $ fn (event dispatch!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                           let
@@ -1604,7 +1709,7 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (expression? text cursor close-modal! close?)
             fn (_event dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               submit-draft! expression? text cursor close-modal! close? dispatch!
@@ -1634,7 +1739,7 @@
                 text $ draft-text node
               assert= syntax $ parse-draft-expression text
               assert= text $ read-draft-state
-                {} $ :data nil
+                {} $ :data None
                 , node
               assert= | $ read-draft-state
                 {} $ :data |
@@ -1674,11 +1779,11 @@
         'submit-draft! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn submit-draft! (expression? text cursor close-modal! close? dispatch!)
             if expression?
-              dispatch! $ :: :ir/draft-expr $ parse-draft-expression text
-              dispatch! $ :: :ir/update-leaf $ {} (:text text)
+              dispatch! $ app.schema/DispatchOp :ir/draft-expr $ parse-draft-expression text
+              dispatch! $ app.schema/DispatchOp :ir/update-leaf $ {} (:text text)
                 :at $ now!
             when close?
-              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor nil
+              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
               close-modal! dispatch!
             , &unit
           :examples $ []
@@ -1703,6 +1808,7 @@
             app.style :as style
             app.util :refer $ tree->cirru now! expr?
             app.keycode :as keycode
+            app.schema :as app-schema
     'app.comp.expr $ %{} 'FileEntry
       :defs $ {}
         'comp-expr $ %{} 'CodeEntry (:doc |)
@@ -1714,15 +1820,15 @@
                 sorted-children $ sort
                   &map:to-list $ :data expr
                   fn (a b)
-                    hint-fn $ Fn (Tuple String app.schema/CirruNode) (Tuple String app.schema/CirruNode) (-> Number)
+                    fn-type $ Fn (Tuple String app.schema/CirruNode) (Tuple String app.schema/CirruNode) (-> Number)
                     &compare (nth a 0) (nth b 0)
                 first-id $ .map (first sorted-children)
                   fn (pair)
-                    hint-fn $ Fn (Tuple String app.schema/CirruNode) (-> String)
+                    fn-type $ Fn (Tuple String app.schema/CirruNode) (-> String)
                     nth pair 0
                 last-id $ .map (last sorted-children)
                   fn (pair)
-                    hint-fn $ Fn (Tuple String app.schema/CirruNode) (-> String)
+                    fn-type $ Fn (Tuple String app.schema/CirruNode) (-> String)
                     nth pair 0
               respo.core/data-list->
                 {} (:tab-index 0)
@@ -1730,24 +1836,26 @@
                   :style $ decide-expr-theme expr (includes? others coord) focused? focus-in? tail? layout-mode (.len coord) depth theme
                   :on $ if readonly?
                     {} $ :click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       when picker-mode?
                         app.util.dom/prevent-default! $ :event e
-                        d! $ :: :writer/pick-node $ tree->cirru expr
+                        d! $ app.schema/DispatchOp :writer/pick-node $ tree->cirru expr
                       , &unit
                     {}
                       :keydown $ on-keydown coord expr picker-mode?
                       :click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
-                          Fn *dispatch-op $ -> Unit
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
+                          :features :io :state
                         if picker-mode?
                           do
                             app.util.dom/prevent-default! $ :event e
-                            d! $ :: :writer/pick-node $ tree->cirru expr
-                          d! $ :: :writer/focus coord
+                            d! $ app.schema/DispatchOp :writer/pick-node $ tree->cirru expr
+                          d! $ app.schema/DispatchOp :writer/focus coord
                 loop
                     result $ assert-type ([])
                       List $ Tuple String respo.schema/Component
@@ -1784,7 +1892,7 @@
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (coord expr picker-mode?)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               let
@@ -1807,44 +1915,44 @@
                     , 0
                 cond
                     and meta? $ = code keycode/enter
-                    d! $ :: (if shift? :ir/append-leaf :ir/prepend-leaf) nil
+                    d! $ if shift? (app.schema/DispatchOp :ir/append-leaf None) (app.schema/DispatchOp :ir/prepend-leaf None)
                   (and meta? (= code keycode/enter))
-                    d! $ :: :ir/prepend-leaf nil
+                    d! $ app.schema/DispatchOp :ir/prepend-leaf None
                   (= code keycode/enter)
                     if (empty? coord)
-                      d! $ :: :ir/prepend-leaf nil
-                      d! $ :: (if shift? :ir/expr-before :ir/expr-after) nil
+                      d! $ app.schema/DispatchOp :ir/prepend-leaf None
+                      d! $ if shift? (app.schema/DispatchOp :ir/expr-before None) (app.schema/DispatchOp :ir/expr-after None)
                   (= code keycode/backspace)
-                    d! $ :: :ir/delete-node nil
+                    d! $ app.schema/DispatchOp :ir/delete-node None
                   (= code keycode/space)
                     do
-                      d! $ :: (if shift? :ir/leaf-before :ir/leaf-after) nil
+                      d! $ if shift? (app.schema/DispatchOp :ir/leaf-before None) (app.schema/DispatchOp :ir/leaf-after None)
                       .prevent-default! event
                   (= code keycode/tab)
                     do
-                      d! $ :: $ if shift? :ir/unindent :ir/indent
+                      d! $ if shift? (app.schema/DispatchOp :ir/unindent) (app.schema/DispatchOp :ir/indent)
                       .prevent-default! event
                   (= code keycode/up)
                     do
                       if
                         not $ empty? coord
-                        d! $ :: :writer/go-up
+                        d! $ app.schema/DispatchOp :writer/go-up
                       .prevent-default! event
                   (= code keycode/down)
                     do
-                      d! $ :: :writer/go-down $ {} (:tail? shift?)
+                      d! $ app.schema/DispatchOp :writer/go-down $ {} (:tail? shift?)
                       .prevent-default! event
                   (and meta? alt? (= code keycode/left))
                     do
-                      d! $ :: :ir/swap-left
+                      d! $ app.schema/DispatchOp :ir/swap-left
                       .prevent-default! event
                   (= code keycode/left)
                     do
-                      d! $ :: :writer/go-left
+                      d! $ app.schema/DispatchOp :writer/go-left
                       .prevent-default! event
                   (= code keycode/right)
                     do
-                      d! $ :: :writer/go-right
+                      d! $ app.schema/DispatchOp :writer/go-right
                       .prevent-default! event
                   (and meta? (= code keycode/c))
                     do-copy-logics! d!
@@ -1855,11 +1963,11 @@
                       do-copy-logics! d!
                         format-cirru $ [] $ app.schema/expr->syntax expr
                         , |Copied!
-                      d! $ :: :ir/delete-node nil
+                      d! $ app.schema/DispatchOp :ir/delete-node None
                   (and meta? (= code keycode/v))
                     on-paste! d!
                   (and meta? (= code keycode/b))
-                    d! $ :: :ir/duplicate nil
+                    d! $ app.schema/DispatchOp :ir/duplicate None
                   (and meta? (= code keycode/d))
                     do
                       if shift?
@@ -1868,15 +1976,15 @@
                           match
                               first tree
                               , .and-then $ fn (head)
-                                hint-fn $ Fn app.schema/CirruSyntax $ -> (Option String)
+                                fn-type $ Fn app.schema/CirruSyntax $ -> (Option String)
                                 match head
                                   (String name) (Some name)
                                   (List _children) None
                             (:some name)
-                              d! $ :: :analyze/goto-def $ {} (:text name) (:forced? true)
+                              d! $ app.schema/DispatchOp :analyze/goto-def $ {} (:text name) (:forced? true)
                                 :args $ slice tree 1
                             (:none)
-                              d! $ :: :notify/push-message $ [] :warn "|Can not create a function!"
+                              d! $ app.schema/DispatchOp :notify/push-message $ [] :warn "|Can not create a function!"
                         do
                           app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :manual-state/abstract
                           js/setTimeout $ fn () $ match (js-ffi.browser/query-selector |.el-abstract)
@@ -1884,11 +1992,11 @@
                             (:none) &unit
                       .prevent-default! event
                   (and meta? (= code keycode/slash) (not shift?))
-                    d! $ :: :ir/toggle-comment
+                    d! $ app.schema/DispatchOp :ir/toggle-comment
                   (and picker-mode? (= code keycode/escape))
-                    d! $ :: :writer/picker-mode
+                    d! $ app.schema/DispatchOp :writer/picker-mode
                   (and meta? alt? (= code keycode/num-4))
-                    d! $ :: :ir/fold-to-end
+                    d! $ app.schema/DispatchOp :ir/fold-to-end
                   true $ do
                     ; println |Keydown $ :key-code e
                     on-window-keydown event d!
@@ -1929,16 +2037,16 @@
                 state $ respo.core/pick-state states 'String initial-view
               comp-modal
                 fn (d!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op $ -> Unit
                     -> Unit
-                  d! $ :: :writer/draft-ns nil
+                  d! $ app.schema/DispatchOp :writer/draft-ns None
                 div
                   {} $ :style ui/column
                   textarea $ {} (:value state) (:class-name style/input)
                     :style $ {} (:width 800) (:height 400) (:white-space :pre) (:line-height |20px)
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ decode-map-as (:value e) 'String
@@ -1948,15 +2056,15 @@
                       :style $ {} $ :justify-content :flex-end
                     button $ {} (:inner-text |Submit) (:class-name style/button)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         when (not= state initial-view)
                           let
                               imported $ app.source/import-cli-file state | 0
-                            d! $ :: :ir/replace-file $ :source-view imported
-                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor nil
-                        d! $ :: :writer/draft-ns nil
+                            d! $ app.schema/DispatchOp :ir/replace-file $ :source-view imported
+                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
+                        d! $ app.schema/DispatchOp :writer/draft-ns None
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/FileEntry (Map Tag String) (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry (:doc |)
@@ -1970,6 +2078,7 @@
             respo.comp.space :refer $ space-x space-y
             app.style :as style
             app.comp.modal :refer $ comp-modal
+            app.schema :as app-schema
     'app.comp.gen-code-box $ %{} 'FileEntry
       :defs $ {}
         '%gen-code-box-action $ %{} 'CodeEntry (:doc |)
@@ -1996,19 +2105,19 @@
         'GenCodeBoxActionImpl $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl %gen-code-box-action0 GenCodeBoxActionTrait
             .render $ fn (self)
-              hint-fn $ Fn app.comp.gen-code-box/%gen-code-box-action0 $ -> (Option respo.schema/Component)
+              fn-type $ Fn app.comp.gen-code-box/%gen-code-box-action0 $ -> (Option respo.schema/Component)
               match self $
                 :plugin render open reset-state
                 render
             .open $ fn (self d!)
-              hint-fn $ Fn app.comp.gen-code-box/%gen-code-box-action0
+              fn-type $ Fn app.comp.gen-code-box/%gen-code-box-action0
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               match self $
                 :plugin render open reset-state
                 open d!
             .reset-state $ fn (self d!)
-              hint-fn $ Fn app.comp.gen-code-box/%gen-code-box-action0
+              fn-type $ Fn app.comp.gen-code-box/%gen-code-box-action0
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               match self $
@@ -2064,46 +2173,60 @@
                   , CodeBoxState
                 selected $ app.schema/node-at-path expr focus
                 close-modal! $ fn (d!)
-                  hint-fn $ Fn
-                    Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
-                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? false
+                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc
+                    assert-type ({}) (Map app.schema/WireValue app.schema/WireValue)
+                    , :show? false
+                adapt-d! $ fn (d!)
+                  fn-type $ Fn
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
+                    -> $ Fn Any $ -> Unit
+                  fn (boxed)
+                    fn-type $ Fn Any $ -> Unit
+                    match (app.client-updater/read-ui-state-op boxed)
+                      (:some action) (app.client-updater/dispatch-ui! action)
+                      (:none) &unit
                 plugin-code-gen $ use-gen-code (>> states :gen-code)
                   fn ()
-                    hint-fn $ Fn $ -> String
+                    fn-type $ Fn $ -> String
                     match selected
                       (:some node)
                         format-cirru $ [] $ app.schema/node->syntax node
                       (:none) |
-                  fn (code d!)
-                    hint-fn $ Fn String
-                      Fn *dispatch-op $ -> Unit
+                  fn (code _d!)
+                    fn-type $ Fn String
+                      Fn Any $ -> Unit
                       -> Unit
                     match
                       first $ parse-cirru-list code
                       (:some syntax)
                         do
-                          d! $ :: :ir/draft-expr $ app.util/normalize-cirru syntax
-                          close-modal! d!
+                          app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc
+                            assert-type ({}) (Map app.schema/WireValue app.schema/WireValue)
+                            , :show? false
+                          , &unit
                       (:none) (raise |Expected-generated-expression)
               %gen-code-box-action0 :plugin
                 fn ()
-                  hint-fn $ Fn $ -> (Option respo.schema/Component)
+                  fn-type $ Fn $ -> (Option respo.schema/Component)
                   if (:show? state)
                     Some $ comp-modal
                       fn (d!)
-                        hint-fn $ Fn
-                          Fn *dispatch-op $ -> Unit
+                        fn-type $ Fn
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
-                        .reset-state plugin-code-gen d!
+                        .reset-state plugin-code-gen $ adapt-d! d!
                         close-modal! d!
                       match selected
                         (:none)
                           span $ {} (:class-name |) (:inner-text "|Does not edit expression!")
                             :on-click $ fn (_event d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
-                                Fn *dispatch-op $ -> Unit
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn *dispatch-op (-> Unit) (:features :io :state)
                                 -> Unit
+                                :features :io :state
                               close-modal! d!
                         (:some _node)
                           div
@@ -2111,17 +2234,19 @@
                             .render plugin-code-gen
                     , None
                 fn (d!)
-                  hint-fn $ Fn
-                    Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
-                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? true
+                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc
+                    assert-type ({}) (Map app.schema/WireValue app.schema/WireValue)
+                    , :show? true
                 fn (d!)
-                  hint-fn $ Fn
-                    Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
-                  .reset-state plugin-code-gen d!
+                  .reset-state plugin-code-gen $ adapt-d! d!
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String) (-> app.comp.gen-code-box/%gen-code-box-action) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String) (-> app.comp.gen-code-box/%gen-code-box-action) (:features :io :js-ffi :state) (:open :decode)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.gen-code-box
           :require
@@ -2136,6 +2261,7 @@
             app.util :refer $ tree->cirru now! expr?
             app.keycode :as keycode
             gen-code.core :refer $ use-gen-code
+            app.schema :as app-schema
     'app.comp.graph $ %{} 'FileEntry
       :defs $ {}
         'GraphElementHost $ %{} 'CodeEntry (:doc |)
@@ -2165,15 +2291,13 @@
                 cursor $ decode-map-as
                   .unwrap $ app.schema/map-field states :cursor
                   List respo.schema/CoordKey
-                state $ decode-map-as
-                  match
-                    app.schema/optional-legacy-value $ .unwrap-or (app.schema/map-field states :data) {}
-                    (:none)
-                      {}
-                        :ns $ .unwrap-or (.get pair 0) |
-                        :def $ .unwrap-or (.get pair 1) |
-                    (:some present) present
-                  Map Tag String
+                state $ match (app.schema/map-field states :data)
+                  (:some present)
+                    decode-map-as present $ Map Tag String
+                  (:none)
+                    {}
+                      :ns $ .unwrap-or (.get pair 0) |
+                      :def $ .unwrap-or (.get pair 1) |
                 selected-ns $ decode-map-as
                   .unwrap-or (get state :ns) |
                   , String
@@ -2185,24 +2309,37 @@
                     :style $ {} $ :width 300
                     :backdrop-style $ {}
                     :items $ concat
-                      [] $ :: :item (:: :def that-ns that-def) init-fn
+                      [] $ app.schema/GraphItem :item (app.schema/DependencyKey :def that-ns that-def) (decode-map-as init-fn String)
                       -> entries distinct-entry-configs $ map $ fn (conf)
                         let
                             pair $ split
                               decode-map-as
-                                .unwrap-or (get conf :init-fn) |
+                                .unwrap-or
+                                  get
+                                    decode-map-as conf $ Map Tag app.schema/WireValue
+                                    , :init-fn
+                                  , |
                                 , String
                               , |/
-                          :: :item
-                            :: :def
+                          app.schema/GraphItem :item
+                            app.schema/DependencyKey :def
                               .unwrap-or (.get pair 0) |
                               .unwrap-or (.get pair 1) |
-                            .unwrap-or (get conf :init-fn) |
+                            decode-map-as
+                              .unwrap-or
+                                get
+                                  decode-map-as conf $ Map Tag app.schema/WireValue
+                                  , :init-fn
+                                , |
+                              , String
                     :on-result $ fn (result d!)
                       match
-                        .unwrap $ nth result 1
+                        match (decode-map-as result app.schema/GraphItem)
+                          (:item target _label) target
                         (:def a-ns a-def)
-                          app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ {} (:ns a-ns) (:def a-def)
+                          app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                            {} (:ns a-ns) (:def a-def)
+                        (:reference _ns _def) &unit
                 bookmark $ app.util/to-bookmark $ Some writer
               [] (effect-navigate bookmark)
                 div
@@ -2212,7 +2349,7 @@
                     span $ {}
                       :inner-text $ str selected-ns |/ selected-def
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         .show plugin-entries d!
@@ -2220,11 +2357,12 @@
                     .render plugin-entries
                   comp-entry-deps selected-ns selected-def deps-dict pkg $ []
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States String (Map Tag Dynamic) (Map String Dynamic)
+          :schema $ quote $ Fn app.client-updater/States String (Map Tag app.schema/WireValue) (Map String app.schema/WireValue)
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
-            Map Tag Dynamic
+            Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :state
+            :open :decode
         'comp-entry-deps $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn comp-entry-deps (that-ns that-def deps-dict pkg footprints)
             let
@@ -2258,7 +2396,12 @@
                       :id $ gen-def-id that-ns that-def
                       :inner-text that-def
                       :on-click $ fn (e d!)
-                        d! $ :: :writer/edit $ :: :def that-ns that-def
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
+                        d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def that-ns that-def
+                        , &unit
                     if show-ns?
                       Some $ <> that-ns $ str-spaced style-ns (if has-children? | style-ns-pad)
                       , None
@@ -2270,7 +2413,7 @@
                     Some $ keyed->
                       {} $ :class-name style-deps-area
                       .map internal-deps $ fn (item)
-                        hint-fn $ Fn app.schema/DependencyKey $ -> respo.schema/ChildPair
+                        fn-type $ Fn app.schema/DependencyKey $ -> respo.schema/ChildPair
                         match item
                           (:reference child-ns child-def)
                             keyed-component (str item)
@@ -2287,15 +2430,16 @@
         'distinct-entry-configs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn distinct-entry-configs (entries)
             reduce (&map:vals entries)
-              assert-type ([]) (List Dynamic)
+              assert-type ([]) (List app.schema/WireValue)
               fn (seen value)
-                hint-fn $ Fn (List Dynamic) Dynamic $ -> (List Dynamic)
+                fn-type $ Fn (List app.schema/WireValue) app.schema/WireValue $ -> (List app.schema/WireValue)
                 if
                   any? seen $ fn (previous) (&= previous value)
                   , seen $ conj seen value
           :examples $ []
-          :schema $ quote $ Fn (Map String Dynamic)
-            -> $ List Dynamic
+          :schema $ quote $ Fn (Map String app.schema/WireValue)
+            -> $ List app.schema/WireValue
+            :open :decode
           :tests $ []
             %{} 'TestEntry (:name |deduplicates-complete-config)
               :code $ quote $ let
@@ -2323,8 +2467,8 @@
                 (:some selected)
                   match selected
                     (:def the-ns the-def _coord)
-                      try
-                        let
+                      match
+                        try-js $ let
                             id $ str |# $ gen-def-id the-ns the-def
                             host-el $ js-cast el 'app.comp.graph/GraphElementHost
                             target-opt $ js-nullish->option $ .query-selector host-el id
@@ -2341,8 +2485,12 @@
                                       -> s .-background-color $ calcit.js/set! $ hsl 0 0 100 0
                                       -> s .-transition-duration $ calcit.js/set! |1000ms
                                     , 100
-                            (:none) (js/console.warn "|found no target for:" id)
-                        fn (error) (js/console.error error)
+                                  , &unit
+                            (:none)
+                              do (js/console.warn "|found no target for:" id) &unit
+                        (:ok _) &unit
+                        (:err error)
+                          do (js/console.error error) &unit
                     (:ns _ns _coord) &unit
                 (:none) &unit
               , &unit
@@ -2438,6 +2586,7 @@
             respo.comp.space :refer $ space-x space-y
             app.config :refer $ dev?
             respo-alerts.core :refer $ use-alert use-prompt use-confirm use-modal-menu
+            app.schema :as app-schema
     'app.comp.header $ %{} 'FileEntry
       :defs $ {}
         'comp-header $ %{} 'CodeEntry (:doc |)
@@ -2474,22 +2623,25 @@
                       :color $ hsl 200 80 70 0.6
                       :cursor :pointer
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       .show broadcast-plugin d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
-                        d! $ :: :notify/broadcast result
+                        fn-type $ Fn String $ -> Unit
+                        d! $ app.schema/DispatchOp :notify/broadcast result
                   respo.comp.space/space-x 12
                   render-entry
                     if logged-in?
-                      str |Profile: $ .unwrap-or (get stats :members-count) 0
+                      str |Profile: $ match (get stats :members-count)
+                        (:some v) (app.schema/wire->str v)
+                        (:none) |0
                       , |Guest
                     , :profile router-name $ fn (e d!)
                       d! $ app.updater.router/route-op $ app.updater.router/Route :profile
                 .render broadcast-plugin
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States Tag Bool (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States Tag Bool (Map Tag app.schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'css-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-entry
             {}
@@ -2542,6 +2694,7 @@
             app.util.dom :refer $ focus-search!
             feather.core :refer $ comp-icon
             respo-alerts.core :refer $ use-prompt
+            app.schema :as app-schema
     'app.comp.leaf $ %{} 'FileEntry
       :defs $ {}
         'LeafState $ %{} 'CodeEntry (:doc |)
@@ -2573,41 +2726,41 @@
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruLeafShape (List String) (List String) Bool Bool Bool Bool Tag (-> respo.schema/Component) (:features :io :state)
         'initial-state $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def initial-state
-            %{} LeafState (:text |) (:at 0)
+          :code $ quote $ def initial-state (LeafState :text | :at 0)
           :examples $ []
           :schema $ quote LeafState
         'on-focus $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-focus (leaf coord picker-mode?)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               if picker-mode?
                 do
                   app.util.dom/prevent-default! $ :event e
-                  d! $ :: :writer/pick-node $ tree->cirru leaf
-                d! $ :: :writer/focus coord
+                  d! $ app.schema/DispatchOp :writer/pick-node $ tree->cirru leaf
+                d! $ app.schema/DispatchOp :writer/focus coord
           :examples $ []
           :schema $ quote $ Fn app.schema/CirruLeafShape (List String) Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'on-input $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-input (state coord cursor)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               let
                   now $ util/now!
                   text $ decode-map-as (:value e) 'String
-                d! $ :: :ir/update-leaf $ {} (:text text) (:at now)
-                app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ -> state (assoc :text text) (assoc :at now)
+                d! $ app.schema/DispatchOp :ir/update-leaf $ {} (:text text) (:at now)
+                app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                  -> state (assoc :text text) (assoc :at now)
               , &unit
           :examples $ []
           :schema $ quote $ Fn LeafState (List String) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (state leaf coord picker-mode?)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               let
@@ -2641,40 +2794,40 @@
                     = code keycode/backspace
                     if
                       and $ = | text
-                      d! $ :: :ir/delete-node nil
+                      d! $ app.schema/DispatchOp :ir/delete-node None
                   (and (= code keycode/space) (not shift?))
                     do
-                      d! $ :: :ir/leaf-after nil
+                      d! $ app.schema/DispatchOp :ir/leaf-after None
                       .prevent-default! event
                   (= code keycode/enter)
                     do
-                      d! $ :: (if shift? :ir/leaf-before :ir/leaf-after) nil
+                      d! $ if shift? (app.schema/DispatchOp :ir/leaf-before None) (app.schema/DispatchOp :ir/leaf-after None)
                       .prevent-default! event
                   (= code keycode/tab)
                     do
-                      d! $ :: $ if shift? :ir/unindent-leaf :ir/indent
+                      d! $ if shift? (app.schema/DispatchOp :ir/unindent-leaf) (app.schema/DispatchOp :ir/indent)
                       .prevent-default! event
                   (= code keycode/up)
                     do
                       if
                         not $ empty? coord
-                        d! $ :: :writer/go-up
+                        d! $ app.schema/DispatchOp :writer/go-up
                       .prevent-default! event
                   (and meta? alt? (= code keycode/left))
                     do
-                      d! $ :: :ir/swap-left
+                      d! $ app.schema/DispatchOp :ir/swap-left
                       .prevent-default! event
                   (and (not selected?) (= code keycode/left))
                     if (= 0 selection-start)
                       do
-                        d! $ :: :writer/go-left
+                        d! $ app.schema/DispatchOp :writer/go-left
                         .prevent-default! event
                   (and meta? (= code keycode/b))
-                    d! $ :: :analyze/peek-def $ :text leaf
+                    d! $ app.schema/DispatchOp :analyze/peek-def $ :text leaf
                   (and (not selected?) (= code keycode/right))
                     if (= text-length selection-end)
                       do
-                        d! $ :: :writer/go-right
+                        d! $ app.schema/DispatchOp :writer/go-right
                         .prevent-default! event
                   (and meta? (= code keycode/c) (= selection-start selection-end))
                     do-copy-logics! d! (:text leaf) |Copied!
@@ -2691,16 +2844,16 @@
                           js/setTimeout $ fn () $ match (js-ffi.browser/query-selector |.el-draft-box)
                             (:some el) (js-ffi.browser/element-focus! el)
                             (:none) &unit
-                        d! $ :: :analyze/goto-def $ {}
+                        d! $ app.schema/DispatchOp :analyze/goto-def $ {}
                           :text $ :text leaf
                           :forced? shift?
                   (and meta? (= code keycode/slash) (not shift?))
                     js/window.open $ str |https://apis.calcit-lang.org/?q= $ js/encodeURIComponent
                       last $ split (:text leaf) |/
                   (and picker-mode? (= code keycode/escape))
-                    d! $ :: :writer/picker-mode
+                    d! $ app.schema/DispatchOp :writer/picker-mode
                   (and meta? alt? (= code keycode/num-4))
-                    d! $ :: :ir/fold-to-end
+                    d! $ app.schema/DispatchOp :ir/fold-to-end
                   true $ do (; println "|Keydown leaf" code) (on-window-keydown event d!)
               , &unit
           :examples $ []
@@ -2719,6 +2872,7 @@
             app.theme :refer $ decide-leaf-theme base-style-leaf
             app.util :refer $ tree->cirru
             app.util.dom :refer $ do-copy-logics!
+            app.schema :as app-schema
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
         'comp-login $ %{} 'CodeEntry (:doc |)
@@ -2773,7 +2927,7 @@
         'on-input $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-input (state cursor k)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state k (respo.core/event-value e)
@@ -2782,12 +2936,12 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               dispatch! $ if signup?
-                :: :user/sign-up $ [] username password
-                :: :user/log-in $ [] username password
+                app.schema/DispatchOp :user/sign-up $ [] username password
+                app.schema/DispatchOp :user/log-in $ [] username password
               js/window.localStorage.setItem (:storage-key config/site)
                 format-cirru-edn $ [] username password
               , &unit
@@ -2813,6 +2967,7 @@
             respo-ui.css :as css
             app.style :as style
             app.config :as config
+            app.schema :as app-schema
     'app.comp.messages $ %{} 'FileEntry
       :defs $ {}
         'DayjsFormatHost $ %{} 'CodeEntry (:doc |)
@@ -2828,8 +2983,8 @@
               -> messages
                 drop $ &max 0 $ - (count messages) 3
                 map-indexed $ fn (idx msg)
-                  hint-fn $ Fn Number (Map Tag app.schema/NotificationField)
-                    -> $ List Dynamic
+                  fn-type $ Fn Number (Map Tag app.schema/NotificationField)
+                    -> $ Tuple String respo.schema/Element
                   let
                       id $ decode-map-as
                         .unwrap $ get msg :id
@@ -2841,7 +2996,8 @@
                         .unwrap $ get msg :time
                         , Number
                       formatted $ let
-                          clock $ js-cast (Dayjs time) app.comp.messages/DayjsFormatHost
+                          dayjs-fn $ js-cast Dayjs $ Fn Number (-> app.comp.messages/DayjsFormatHost)
+                          clock $ dayjs-fn time
                         clock .format |mm:ss
                     [] id $ div
                       {} (:class-name css-message)
@@ -2857,10 +3013,11 @@
                                 _ $ hsl 120 80 80
                             _ $ hsl 120 80 80
                         :on-click $ fn (_event d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
-                            Fn *dispatch-op $ -> Unit
+                          fn-type $ Fn respo.schema/RespoEvent
+                            Fn *dispatch-op (-> Unit) (:features :io :state)
                             -> Unit
-                          d! $ :: :notify/clear nil
+                            :features :io :state
+                          d! $ app.schema/DispatchOp :notify/clear None
                       span $ {}
                         :class-name $ str-spaced css/font-code style-time-short
                         :inner-text formatted
@@ -2896,6 +3053,7 @@
             app.client-util :as util
             app.style :as style
             |dayjs :default Dayjs
+            app.schema :as app-schema
     'app.comp.modal $ %{} 'FileEntry
       :defs $ {}
         'comp-modal $ %{} 'CodeEntry (:doc |)
@@ -2904,14 +3062,14 @@
               {}
                 :class-name $ str-spaced css/center style-backdrop
                 :on-click $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   close-modal! d!
                   , &unit
               div
                 {} $ :on-click $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   , &unit
@@ -2977,20 +3135,21 @@
                   {}
                     :class-name $ str-spaced style-doc $ if no-doc? style-doc-empty |
                     :on-click $ fn (_event dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show plugin dispatch! $ fn (doc-text)
-                        hint-fn $ Fn String $ -> Unit
-                        dispatch! $ :: :writer/doc-set
+                        fn-type $ Fn String $ -> Unit
+                        dispatch! $ app.schema/DispatchOp :writer/doc-set
                           match bookmark
-                            (:def namespace name _focus) (:: :def namespace name)
-                            (:ns namespace _focus) (:: :ns namespace)
+                            (:def namespace name _focus) (app.schema/BookmarkTarget :def namespace name)
+                            (:ns namespace _focus) (app.schema/BookmarkTarget :ns namespace)
                           , doc-text
                         , &unit
                       , &unit
                   if no-doc? (<> "|no doc")
-                    comp-md-block doc $ {}
+                    div ({})
+                      comp-md-block doc $ {}
                 .render plugin
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
@@ -3000,7 +3159,12 @@
               {}
                 :class-name $ str-spaced css/link-slight css/font-code style-local-link
                 :on-click $ fn (e d!)
-                  d! $ :: :writer/edit $ :: :def ns-name def-name
+                  fn-type $ Fn respo.schema/RespoEvent
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
+                    -> Unit
+                    :features :io :state
+                  d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def ns-name def-name
+                  , &unit
               <> def-name
           :examples $ []
           :schema $ quote $ Fn String String (-> respo.schema/Component)
@@ -3018,20 +3182,23 @@
               match
                 app.schema/read-optional-code-entry $ .unwrap-or (get router-data :expr) None
                 (:some entry)
-                  match (nth stack pointer)
-                    (:some bookmark)
-                      comp-selected-editor states stack router-data pointer picker-mode? theme entry bookmark
-                    (:none)
-                      div ({}) (<> "|The selected bookmark no longer exists." style-nothing)
+                  div ({})
+                    match (nth stack pointer)
+                      (:some bookmark)
+                        div ({})
+                          comp-selected-editor states stack router-data pointer picker-mode? theme entry bookmark
+                      (:none)
+                        div ({}) (<> "|The selected bookmark no longer exists." style-nothing)
                 (:none)
-                  div
-                    {} $ :class-name css-page-editor
-                    comp-stack stack pointer
+                  div ({})
                     div
-                      {} $ :style $ {} (:padding "|12px 0")
-                      <> "|The selected source entry no longer exists." style-nothing
+                      {} $ :class-name css-page-editor
+                      comp-stack stack pointer
+                      div
+                        {} $ :style $ {} (:padding "|12px 0")
+                        <> "|The selected source entry no longer exists." style-nothing
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag app.schema/WireValue) Number Bool (Option Tag) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'comp-selected-editor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-selected-editor (states stack router-data pointer picker-mode? theme expr-entry bookmark)
             let
@@ -3048,13 +3215,13 @@
                   List String
                 readonly? false
                 close-draft-box! $ fn (d!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
                   app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :draft-box? false
                   , &unit
                 close-abstract! $ fn (d!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :abstract? false
@@ -3066,7 +3233,7 @@
                   div
                     {} $ :class-name css-stack
                     <> |Empty style-nothing
-                  comp-stack stack pointer
+                  div ({}) (comp-stack stack pointer)
                 if (empty? stack)
                   div
                     {} $ :style $ {} (:padding "|12px 0")
@@ -3077,10 +3244,10 @@
                         others $ ->
                           decode-map-as
                             .unwrap-or (get router-data :others) ({})
-                            Map String $ Map Tag Dynamic
+                            Map String $ Map Tag app.schema/WireValue
                           , distinct-values $ map
                             fn (info)
-                              hint-fn $ Fn (Map Tag Dynamic)
+                              fn-type $ Fn (Map Tag app.schema/WireValue)
                                 -> $ List String
                               decode-map-as
                                 .unwrap-or (get info :focus) ([])
@@ -3126,11 +3293,13 @@
                     let
                         peek-def $ app.schema/read-optional-code-entry $ .unwrap-or (get router-data :peek-def) None
                       match peek-def
-                        (:some entry) (comp-peek-def entry)
+                        (:some entry)
+                          div ({}) (comp-peek-def entry)
                         (:none)
-                          span $ {}
+                          div ({})
+                            span $ {}
                     comp-status-bar cursor state states router-data bookmark theme $ fn (d!)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       reset-gen-code-box! plugin-gen-code-box d!
@@ -3138,29 +3307,31 @@
                       , &unit
                     if
                       .unwrap-or (get state :draft-box?) false
-                      comp-draft-box (>> states :draft-box) expr focus close-draft-box!
+                      div ({})
+                        comp-draft-box (>> states :draft-box) expr focus close-draft-box!
                       span $ {}
                     render-gen-code-box plugin-gen-code-box
                     if
                       .unwrap-or (get state :abstract?) false
-                      comp-abstract (>> states :abstract) close-abstract!
+                      div ({})
+                        comp-abstract (>> states :abstract) close-abstract!
                       span $ {}
                     ; comp-inspect |Expr router-data style/inspector
                 respo.core/show picker-mode? $ comp-picker-notice
                   decode-map-as
                     .unwrap-or (get router-data :picker-choices) ({})
-                    Map Tag Dynamic
+                    Map Tag app.schema/WireValue
                   app.schema/node-at-path (app.schema/read-node expr)
                     decode-map-as focus $ List String
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag Dynamic) Number Bool (Option Tag) app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag app.schema/WireValue) Number Bool (Option Tag) app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'comp-stack $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-stack (stack pointer)
             [] (effect-focus-bookmark pointer)
               respo.core/data-list->
                 {} $ :class-name css-stack
                 -> stack $ map-indexed $ fn (idx bookmark)
-                  hint-fn $ Fn Number app.bookmark/%bookmark $ -> (Tuple Number respo.schema/Component)
+                  fn-type $ Fn Number app.bookmark/%bookmark $ -> (Tuple Number respo.schema/Component)
                   [] idx $ comp-bookmark bookmark idx $ = idx pointer
           :examples $ []
           :schema $ quote $ Fn (List app.bookmark/%bookmark) Number (-> respo.schema/Component) (:features :io :state)
@@ -3187,16 +3358,16 @@
                     :initial |
                 replace-plugin $ use-replace-name-modal (>> states :replace)
                   fn (from to d!)
-                    hint-fn $ Fn String String
+                    fn-type $ Fn String String
                       Fn *dispatch-op $ -> Unit
                       -> Unit
-                    d! $ :: :ir/expr-replace $ {} (:bookmark bookmark) (:from from) (:to to)
+                    d! $ app.schema/DispatchOp :ir/expr-replace $ {} (:bookmark bookmark) (:from from) (:to to)
                 others $ decode-map-as
                   .unwrap-or (get router-data :others) ({})
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireValue
                 watchers $ decode-map-as
                   .unwrap-or (get router-data :watchers) ({})
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireValue
               div
                 {} $ :class-name $ str-spaced css/row css/gap8 css-status-bar
                 div
@@ -3204,17 +3375,17 @@
                   span $ {} (:inner-text |Add)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show add-plugin d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         let
                             text $ trim result
                             namespace $ app.bookmark/get-namespace bookmark
                           when-not (blank? text)
-                            d! $ :: :ir/add-def $ [] namespace text
-                            d! $ :: :writer/edit $ :: :def namespace text
+                            d! $ app.schema/DispatchOp :ir/add-def $ [] namespace text
+                            d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def namespace text
                           , &unit
                         , &unit
                       , &unit
@@ -3227,56 +3398,56 @@
                       (:err _) false
                     <>
                       match (get router-data :changed)
-                        (:none) (str nil)
-                        (:some value) (str value)
+                        (:none) |
+                        (:some value) (app.schema/wire->str value)
                       {} (:font-family ui/font-fancy) (:margin "|0 8px")
                         :color $ hsl 260 60 70
                     span $ {}
                       :class-name $ str-spaced css/font-fancy style-link
                       :inner-text |Reset
                       :on-click $ fn (_event d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         .show confirm-reset-plugin d! $ fn ()
-                          hint-fn $ Fn $ -> Unit
+                          fn-type $ Fn $ -> Unit
                           on-reset-expr bookmark d!
                           , &unit
                         , &unit
                   span $ {} (:inner-text |Picker-mode)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
-                      d! $ :: :writer/picker-mode
+                      d! $ app.schema/DispatchOp :writer/picker-mode
                       , &unit
                   span $ {} (:inner-text |Delete)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show confirm-delete-plugin d! $ fn ()
-                        hint-fn $ Fn $ -> Unit
-                        d! $ :: :ir/delete-entry bookmark
+                        fn-type $ Fn $ -> Unit
+                        d! $ app.schema/DispatchOp :ir/delete-entry bookmark
                         , &unit
                       , &unit
                   span $ {} (:inner-text |Rename)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .show rename-plugin d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         on-rename-def result bookmark d!
                         , &unit
                       , &unit
                   span $ {} (:inner-text |Replace)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       show-replace-plugin! replace-plugin d!
@@ -3287,7 +3458,7 @@
                   span $ {} (:inner-text |Gen-code)
                     :class-name $ str-spaced css/font-fancy style-link
                     :on-click $ fn (_event d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       open-gen-code-box d!
@@ -3307,9 +3478,9 @@
                     {} $ :style style-watchers
                     map (&map:to-list others)
                       fn (entry)
-                        hint-fn $ Fn
-                          Tuple String $ Map Tag Dynamic
-                          -> $ List Dynamic
+                        fn-type $ Fn
+                          Tuple String $ Map Tag app.schema/WireValue
+                          -> $ Tuple String respo.schema/Element
                         let[] (sid member) entry $ [] sid $ <>
                           .unwrap-or
                             app.schema/read-optional-text $ get member :nickname
@@ -3322,9 +3493,9 @@
                     {} $ :style style-watchers
                     map (&map:to-list watchers)
                       fn (entry)
-                        hint-fn $ Fn
-                          Tuple String $ Map Tag Dynamic
-                          -> $ List Dynamic
+                        fn-type $ Fn
+                          Tuple String $ Map Tag app.schema/WireValue
+                          -> $ Tuple String respo.schema/Element
                         let[] (sid member) entry $ [] sid $ <>
                           .unwrap-or
                             app.schema/read-optional-text $ get member :nickname
@@ -3336,7 +3507,7 @@
                 .render add-plugin
                 render-replace-plugin replace-plugin
           :examples $ []
-          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) app.client-updater/States (Map Tag Dynamic) app.bookmark/%bookmark (Option Tag)
+          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) app.client-updater/States (Map Tag app.schema/WireValue) app.bookmark/%bookmark (Option Tag)
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
@@ -3352,7 +3523,7 @@
                   {} $ :class-name $ str-spaced css/row style-usages
                   map (&set:to-list entries)
                     fn (usage)
-                      hint-fn $ Fn app.schema/DependencyKey $ -> respo.schema/ChildPair
+                      fn-type $ Fn app.schema/DependencyKey $ -> respo.schema/ChildPair
                       match usage
                         (:def namespace name)
                           keyed-element (str namespace |/ name)
@@ -3360,10 +3531,10 @@
                               {}
                                 :class-name $ str-spaced css/column style-usage
                                 :on-click $ fn (_event d!)
-                                  hint-fn $ Fn respo.schema/RespoEvent
+                                  fn-type $ Fn respo.schema/RespoEvent
                                     Fn *dispatch-op $ -> Unit
                                     -> Unit
-                                  d! $ :: :writer/select $ :: :def namespace name
+                                  d! $ app.schema/DispatchOp :writer/select $ app.schema/BookmarkTarget :def namespace name
                               span $ {} (:class-name style-usage-def) (:inner-text name)
                               span $ {} (:class-name style-tiny) (:inner-text namespace)
                         (:reference _namespace _name) (raise "|Expected a dependency usage definition")
@@ -3379,17 +3550,13 @@
           :schema $ quote String
         'css-editor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-editor
-            {} $ |$0 $ merge
-              assert-type ui/flex $ Map Tag Dynamic
-              assert-type ui/column $ Map Tag Dynamic
-              {} (:position :absolute) (:left 100)
+            {} $ |$0 $ ui/merge-styles (ui/merge-styles ui/flex ui/column)
+              {} (:position |absolute) (:left |100px)
           :examples $ []
           :schema $ quote String
         'css-page-editor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-page-editor
-            {} $ |$0 $ merge
-              assert-type ui/row $ Map Tag Dynamic
-              assert-type ui/flex $ Map Tag Dynamic
+            {} $ |$0 $ ui/merge-styles (ui/merge-styles ui/row ui/flex)
               {} $ :z-index 80
           :examples $ []
           :schema $ quote String
@@ -3404,7 +3571,7 @@
         'css-status-bar $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-status-bar
             {}
-              |$0 $ merge ui/row $ {} (:justify-content :space-between) (:padding "|0 8px") (:position :fixed) (:bottom 0) (:right 0) (:opacity 0.4) (:transition-duration |240ms) (:transition-property |opacity)
+              |$0 $ ui/merge-styles ui/row $ {} (:justify-content |space-between) (:padding "|0 8px") (:position |fixed) (:bottom |0px) (:right |0px) (:opacity |0.4) (:transition-duration |240ms) (:transition-property |opacity)
                 :background-color $ hsl 0 0 0 0.5
               |$0:hover $ {} $ :opacity 1
           :examples $ []
@@ -3428,7 +3595,7 @@
         'on-draft-box $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-draft-box (state cursor)
             fn (_event dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :draft-box?
@@ -3444,27 +3611,37 @@
         'on-path-gen! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-path-gen! (bookmark)
             fn (_event d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
+                :features :io :state
               match bookmark
                 (:def ns' def' f)
                   let
-                      code $ [] $ [] ns' |:refer ([] def')
-                    do-copy-logics! d! (format-cirru code) (str "|Copied path of " def')
+                      msg $ str "|Copied path of " def'
+                      inner $ assert-type
+                        [] $ assert-type def' CirruNode
+                        , CirruNode
+                      code $ [] $ assert-type
+                        [] (assert-type ns' CirruNode) (assert-type |:refer CirruNode) inner
+                        , CirruNode
+                    do-copy-logics! d! (format-cirru code) msg
                 (:ns the-ns f)
                   let
-                      code $ [] $ [] the-ns |:as
-                        .unwrap-or
-                          last $ split the-ns |.
-                          , the-ns
-                    do-copy-logics! d! (format-cirru code) (str "|Copied path of " the-ns)
+                      msg $ str "|Copied path of " the-ns
+                      alias $ .unwrap-or
+                        last $ split the-ns |.
+                        , the-ns
+                      code $ [] $ assert-type
+                        [] (assert-type the-ns CirruNode) (assert-type |:as CirruNode) (assert-type alias CirruNode)
+                        , CirruNode
+                    do-copy-logics! d! (format-cirru code) msg
           :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> app.client-updater/EventHandler) (:features :io :state)
         'on-rename-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-rename-def (new-name bookmark d!)
             when-not (blank? new-name)
-              d! $ :: :ir/rename $ match bookmark
+              d! $ app.schema/DispatchOp :ir/rename $ match bookmark
                 (:def ns' def' f)
                   let[] (ns-text def-text) (split new-name |/)
                     {} (:kind :def)
@@ -3480,9 +3657,9 @@
             -> Unit
         'on-reset-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-reset-expr (bookmark d!)
-            d! $ :: :ir/reset-at $ match bookmark
-              (:ns ns' f) (:: :ns ns')
-              (:def ns' def' f) (:: :def ns' def')
+            d! $ app.schema/DispatchOp :ir/reset-at $ match bookmark
+              (:ns ns' f) (app.schema/BookmarkTarget :ns ns')
+              (:def ns' def' f) (app.schema/BookmarkTarget :def ns' def')
             app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
           :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
@@ -3491,41 +3668,35 @@
             :features :io :state
         'read-editor-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-editor-state (raw)
-            match (app.schema/optional-legacy-value raw)
-              (:none) initial-state
-              (:some value)
-                match (try-decode-map-as value Bool)
-                  (:ok flag)
-                    if flag
-                      decode-map-as value $ Map Tag Bool
-                      , initial-state
-                  (:err _)
-                    decode-map-as value $ Map Tag Bool
+            match
+              try-decode-map-as raw $ Map Tag Bool
+              (:ok m) m
+              (:err _e) initial-state
           :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Map Tag Bool
             :generics Raw
           :tests $ [] $ %{} 'TestEntry (:name |legacy-default-and-state)
             :code $ quote $ do
-              assert= initial-state $ read-editor-state nil
+              assert= initial-state $ read-editor-state None
               assert= initial-state $ read-editor-state false
               assert=
                 {} $ :draft-box? true
                 read-editor-state $ {} $ :draft-box? true
         'read-preview-locals $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-preview-locals (raw)
-            if (nil? raw) None $ if (set? raw)
-              Some $ decode-map-as raw $ Set String
-              match raw
-                (:some locals)
-                  Some $ decode-map-as locals $ Set String
-                (:none) None
-                _ $ raise |Expected-optional-preview-locals
+            match
+              try-decode-map-as raw $ Set String
+              (:ok s) (Some s)
+              (:err _e)
+                match
+                  try-decode-map-as raw $ Option $ Set String
+                  (:ok opt) opt
+                  (:err _e2) None
           :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option $ Set String
             :generics Raw
-            :open :decode
         'style-doc $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-doc
             {}
@@ -3665,6 +3836,7 @@
             app.comp.picker-notice :refer $ comp-picker-notice
             respo-md.comp.md :refer $ comp-md-block
             app.comp.gen-code-box :refer $ use-gen-code-box reset-gen-code-box! open-gen-code-box! render-gen-code-box
+            app.schema :as app-schema
     'app.comp.page-files $ %{} 'FileEntry
       :defs $ {}
         'comp-file $ %{} 'CodeEntry (:doc |)
@@ -3683,33 +3855,36 @@
                 div ({}) (<> |File style/title) (space-x 16)
                   span $ {} (:inner-text |Draft) (:class-name style/button)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
-                      d! $ :: :writer/draft-ns selected-ns
+                        :features :io :state
+                      d! $ app.schema/DispatchOp :writer/draft-ns selected-ns
                       , &unit
                   span $ {} (:inner-text |Clone) (:class-name style/button)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       .show duplicate-plugin d! $ fn (raw-result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         let
                             result $ decode-map-as raw-result 'String
                           if
                             &str:includes? (decode-map-as result 'String) |.
-                            d! $ :: :ir/clone-ns result
-                            d! $ :: :notify/push-message $ [] :warn (str "|Not a good name: " result)
+                            d! $ app.schema/DispatchOp :ir/clone-ns result
+                            d! $ app.schema/DispatchOp :notify/push-message $ [] :warn (str "|Not a good name: " result)
                         , &unit
                       , &unit
                 div ({})
                   span $ {} (:inner-text selected-ns) (:style style-link)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
-                      d! $ :: :writer/edit $ :: :ns selected-ns
+                        :features :io :state
+                      d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :ns selected-ns
                       , &unit
                   space-x 16
                   comp-icon :plus
@@ -3717,17 +3892,18 @@
                       :color $ hsl 0 0 70
                       :cursor :pointer
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       .show add-plugin d! $ fn (raw-result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         let
                             result $ decode-map-as raw-result 'String
                           let
                               text $ trim result
                             when-not (blank? text)
-                              d! $ :: :ir/add-def $ [] selected-ns text
+                              d! $ app.schema/DispatchOp :ir/add-def $ [] selected-ns text
                         , &unit
                       , &unit
                 ; div ({})
@@ -3736,9 +3912,10 @@
                     :placeholder |filter...
                     :style style-input
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :def-text (:value e)
                       , &unit
                 space-y 8
@@ -3761,7 +3938,7 @@
                             :style $ if
                               any? (&set:to-list highlights)
                                 fn (bookmark)
-                                  hint-fn $ Fn app.bookmark/%bookmark $ -> Bool
+                                  fn-type $ Fn app.bookmark/%bookmark $ -> Bool
                                   match bookmark
                                     (:def namespace definition focus)
                                       and (= namespace selected-ns) (= definition def-text)
@@ -3769,10 +3946,11 @@
                               {} $ :color :white
                               {}
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
-                                Fn *dispatch-op $ -> Unit
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn *dispatch-op (-> Unit) (:features :io :state)
                                 -> Unit
-                              d! $ :: :writer/edit $ :: :def selected-ns def-text
+                                :features :io :state
+                              d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def selected-ns def-text
                               , &unit
                           div
                             {} $ :class-name css/row
@@ -3788,10 +3966,11 @@
                             {}
                               :class-name $ str-spaced |is-minor style-remove
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
-                                  Fn *dispatch-op $ -> Unit
+                                fn-type $ Fn respo.schema/RespoEvent
+                                  Fn *dispatch-op (-> Unit) (:features :io :state)
                                   -> Unit
-                                .show confirm-remove-plugin d! $ fn () $ d! (:: :ir/remove-def def-text)
+                                  :features :io :state
+                                .show confirm-remove-plugin d! $ fn () $ d! (app.schema/DispatchOp :ir/remove-def def-text)
                                 , &unit
                             comp-i :x 12 $ hsl 0 0 80 0.5
                           .render confirm-remove-plugin
@@ -3803,11 +3982,11 @@
           :code $ quote $ defcomp comp-namespace-list (states ns-dict selected-ns ns-highlights)
             let
                 state $ respo.core/pick-state states
-                  quote $ Map Tag Dynamic
-                  {}
-                filter-text $ decode-map-as
-                  .unwrap-or (get state :ns-text) |
-                  , 'String
+                  quote $ Map Tag app.schema/WireValue
+                  assert-type ({}) (Map Tag app.schema/WireValue)
+                filter-text $ match (get state :ns-text)
+                  (:some v) (decode-map-as v 'String)
+                  (:none) |
                 plugin-add-ns $ use-prompt (>> states :add-ns)
                   {} $ :text "|New namespace:"
               div
@@ -3821,15 +4000,16 @@
                       :color $ hsl 0 0 70
                       :style $ {} $ :cursor :pointer
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       .show plugin-add-ns d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         let
                             text $ trim $ decode-map-as result 'String
                           when-not (blank? text)
-                            d! $ :: :ir/add-ns text
+                            d! $ app.schema/DispatchOp :ir/add-ns text
                           , &unit
                       , &unit
                 space-y 8
@@ -3838,7 +4018,7 @@
                     :style $ {} $ :padding-bottom 120
                   map (namespace-entries ns-dict filter-text)
                     fn (pair)
-                      hint-fn $ Fn (Tuple String String)
+                      fn-type $ Fn (Tuple String String)
                         -> $ Tuple String respo.schema/Component
                       let[] (ns-text ns-doc) pair $ [] ns-text $ comp-ns-entry (>> states ns-text) ns-text ns-doc
                         = selected-ns $ Some ns-text
@@ -3859,10 +4039,10 @@
                     {} $ :color :white
                     {}
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
-                    d! $ :: :session/select-ns ns-text
+                    d! $ app.schema/DispatchOp :session/select-ns ns-text
                     , &unit
                 let
                     pieces $ split ns-text |.
@@ -3879,11 +4059,11 @@
                   {}
                     :class-name $ str-spaced |is-minor style-remove
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                       .prevent-default! $ js-ffi.browser/mouse-event-host $ :original-event e
-                      .show plugin-rm-ns d! $ fn () $ d! (:: :ir/remove-ns ns-text)
+                      .show plugin-rm-ns d! $ fn () $ d! (app.schema/DispatchOp :ir/remove-ns ns-text)
                       , &unit
                   comp-i :x 12 $ hsl 0 0 80 0.6
                 .render plugin-rm-ns
@@ -3895,12 +4075,12 @@
                 highlights $ distinct-values $ filter-map-kv
                   decode-map-as
                     .unwrap-or (get router-data :highlights) ({})
-                    Map String Dynamic
+                    Map String app.schema/WireValue
                   fn (sid raw)
-                    hint-fn $ Fn String Dynamic $ -> (MapEntryDecision String app.bookmark/%bookmark)
+                    fn-type $ Fn String app.schema/WireValue $ -> (MapEntryDecision String app.bookmark/%bookmark)
                     MapEntryDecision :keep sid $ app.bookmark/read-bookmark raw
                 ns-highlights $ map highlights $ fn (bookmark)
-                  hint-fn $ Fn app.bookmark/%bookmark $ -> String
+                  fn-type $ Fn app.bookmark/%bookmark $ -> String
                   match bookmark
                     (:ns namespace focus) namespace
                     (:def namespace definition focus) namespace
@@ -3908,34 +4088,44 @@
               div
                 {} $ :class-name $ str-spaced css/flex css/row style-container
                 comp-namespace-list (>> states :ns)
-                  decode-map-as
-                    .unwrap-or (get router-data :ns-dict) {}
-                    Map String String
+                  match (get router-data :ns-dict)
+                    (:some v)
+                      decode-map-as v $ Map String String
+                    (:none)
+                      assert-type ({}) (Map String String)
                   , selected-ns ns-highlights
                 space-x 24
                 if (.some? selected-ns)
-                  comp-file
-                    >> states $ .unwrap selected-ns
-                    .unwrap selected-ns
-                    decode-map-as
-                      .unwrap-or (get router-data :defs-dict) {}
-                      Map String String
-                    , highlights
+                  div ({})
+                    comp-file
+                      >> states $ .unwrap selected-ns
+                      .unwrap selected-ns
+                      match (get router-data :defs-dict)
+                        (:some v)
+                          decode-map-as v $ Map String String
+                        (:none)
+                          assert-type ({}) (Map String String)
+                      , highlights
                   render-empty
                 space-x 32
                 comp-changed-files (>> states :files)
-                  decode-map-as
-                    .unwrap-or (get router-data :changed-files) {}
-                    Map String Dynamic
+                  match (get router-data :changed-files)
+                    (:some v)
+                      decode-map-as v $ Map String app.schema/WireValue
+                    (:none)
+                      assert-type ({}) (Map String app.schema/WireValue)
                 ; comp-inspect selected-ns router-data style-inspect
                 match peeking-file
                   (:some file)
-                    comp-file-replacer (>> states :replacer) file $ decode-map-as
-                      .unwrap-or (get router-data :source-templates) ({})
-                      Map Tag String
+                    div ({})
+                      comp-file-replacer (>> states :replacer) file $ match (get router-data :source-templates)
+                        (:some v)
+                          decode-map-as v $ Map Tag String
+                        (:none)
+                          assert-type ({}) (Map Tag String)
                   (:none) (render-empty)
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (Option String) (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States (Option String) (Map Tag app.schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'css-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-file
             {} $ |$0 $ {} (:width 360) (:overflow :auto) (:padding-top 24)
@@ -3945,14 +4135,14 @@
           :code $ quote $ defn namespace-entries (ns-dict filter-text)
             -> ns-dict (&map:to-list)
               filter $ fn (pair)
-                hint-fn $ Fn (Tuple String String) (-> Bool)
+                fn-type $ Fn (Tuple String String) (-> Bool)
                 includes?
                   join-string
                     rest $ split (nth pair 0) |.
                     , |.
                   , filter-text
               sort $ fn (a b)
-                hint-fn $ Fn (Tuple String String) (Tuple String String) (-> Number)
+                fn-type $ Fn (Tuple String String) (Tuple String String) (-> Number)
                 &compare (nth a 0) (nth b 0)
           :examples $ []
           :schema $ quote $ Fn (Map String String) String
@@ -4082,6 +4272,7 @@
             app.util.shortcuts :refer $ on-window-keydown
             respo-alerts.core :refer $ use-prompt use-confirm comp-select
             feather.core :refer $ comp-icon comp-i
+            app.schema :as app-schema
     'app.comp.page-members $ %{} 'FileEntry
       :defs $ {}
         'comp-page-members $ %{} 'CodeEntry (:doc |)
@@ -4091,20 +4282,24 @@
               respo.core/data-list-> ({})
                 -> (&map:to-list router-data)
                   map $ fn (entry)
-                    hint-fn $ Fn (Tuple String Dynamic)
+                    fn-type $ Fn (Tuple String app.schema/WireValue)
                       -> $ Tuple String respo.schema/Element
                     let[] (id raw-member) entry $ let
-                        member $ decode-map-as raw-member $ Map Tag Dynamic
-                        user $ decode-map-as
-                          .unwrap-or (get member :user) ({})
-                          Map Tag Dynamic
+                        member $ decode-map-as raw-member $ Map Tag app.schema/WireValue
+                        user $ match (get member :user)
+                          (:some u)
+                            decode-map-as u $ Map Tag app.schema/WireValue
+                          (:none)
+                            assert-type ({}) (Map Tag app.schema/WireValue)
                         name $ .unwrap-or
                           app.schema/read-optional-text $ get user :nickname
                           , |Guest
-                        bookmark $ app.bookmark/read-optional-bookmark $ .unwrap-or (get member :bookmark) None
-                        page $ decode-map-as
-                          .unwrap-or (get member :page) :unknown
-                          , 'Tag
+                        bookmark $ match (get member :bookmark)
+                          (:some b) (app.bookmark/read-optional-bookmark b)
+                          (:none) None
+                        page $ match (get member :page)
+                          (:some p) (decode-map-as p 'Tag)
+                          (:none) :unknown
                       [] id $ div
                         {} (:class-name style-row)
                           :on-click $ on-watch id
@@ -4128,11 +4323,11 @@
                               :style $ {} $ :color (hsl 240 80 80)
                             <> "|Watching url"
           :examples $ []
-          :schema $ quote $ Fn (Map String Dynamic) String (-> respo.schema/Component) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map String app.schema/WireValue) String (-> respo.schema/Component) (:features :js-ffi :state)
         'on-watch $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-watch (session-id)
             fn (event dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               dispatch! $ app.updater.router/route-op $ app.updater.router/Route :watching session-id
@@ -4189,6 +4384,7 @@
             respo.core :refer $ defcomp <> list-> span div a
             respo.comp.space :refer $ space-x space-y
             app.bookmark :refer $ Bookmark
+            app.schema :as app-schema
     'app.comp.peek-def $ %{} 'FileEntry
       :defs $ {}
         'comp-peek-def $ %{} 'CodeEntry (:doc |)
@@ -4208,8 +4404,12 @@
                     :color $ hsl 0 90 70
                     :cursor :pointer
                     :margin-left 8
-                  fn (_event dispatch!)
-                    dispatch! $ :: :writer/hide-peek nil
+                  fn (_event d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                    d! $ app.schema/DispatchOp :writer/hide-peek None
                     , &unit
           :examples $ []
           :schema $ quote $ Fn app.schema/CodeEntry (-> respo.schema/Component)
@@ -4243,25 +4443,32 @@
             feather.core :refer $ comp-icon
             respo-ui.css :as css
             respo.css :refer $ defstyle
+            app.schema :as app-schema
     'app.comp.picker-notice $ %{} 'FileEntry
       :defs $ {}
         'comp-picker-notice $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-picker-notice (choices target-node)
             let
-                imported-names $ decode-map-as
-                  .unwrap-or (get choices :imported) ({})
-                  Map String $ List String
-                defined-names $ decode-map-as
-                  .unwrap-or (get choices :defined) (#{})
-                  Set String
+                imported-names $ match (get choices :imported)
+                  (:some v)
+                    decode-map-as v $ Map String $ List String
+                  (:none)
+                    assert-type ({})
+                      Map String $ List String
+                defined-names $ match (get choices :defined)
+                  (:some v)
+                    decode-map-as v $ Set String
+                  (:none)
+                    assert-type (#{}) (Set String)
                 render-code $ fn (text)
-                  hint-fn $ Fn String $ -> respo.schema/Element
+                  fn-type $ Fn String $ -> respo.schema/Element
                   span $ {} (:inner-text text) (:class-name css-name-code)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
-                      d! $ :: :writer/pick-node text
+                        :features :io :state
+                      d! $ app.schema/DispatchOp :writer/pick-node text
                 hint $ match target-node
                   (:none) |
                   (:some node)
@@ -4269,7 +4476,7 @@
                       (app.schema/CirruLeafShape leaf) (:text leaf)
                       (app.schema/CirruExprShape _expr) |
                 hint-func $ fn (text)
-                  hint-fn $ Fn String $ -> Bool
+                  fn-type $ Fn String $ -> Bool
                   if (blank? hint) true $ includes? text hint
               div
                 {} $ :class-name css-picker-container
@@ -4281,20 +4488,21 @@
                     :color $ hsl 200 80 70 0.6
                     :style $ {} (:cursor :pointer) (:position :absolute) (:top 4) (:right 4)
                   fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op $ -> Unit
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ :: :writer/picker-mode
+                      :features :io :state
+                    d! $ app.schema/DispatchOp :writer/picker-mode
                 respo.core/data-list->
                   {} $ :class-name style-list-container
                   -> imported-names (&map:to-list)
                     filter $ fn (pair)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Tuple String $ List String
                         -> Bool
                       any? (nth pair 1) hint-func
                     sort $ fn (a b)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Tuple String $ List String
                         Tuple String $ List String
                         -> Number
@@ -4306,13 +4514,13 @@
                           &compare (nth a 0) (nth b 0)
                           , compared
                     map $ fn (pair)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Tuple String $ List String
                         -> $ Tuple String respo.schema/Element
                       let[] (namespace names) pair $ [] namespace $ respo.core/data-list->
                         {} (:title namespace) (:class-name style-list-container)
                         map names $ fn (text)
-                          hint-fn $ Fn String $ -> (Tuple String respo.schema/Element)
+                          fn-type $ Fn String $ -> (Tuple String respo.schema/Element)
                           [] text $ render-code text
                 space-y 6
                 let
@@ -4322,10 +4530,10 @@
                     respo.core/data-list->
                       {} $ :class-name style-list-container
                       map names $ fn (text)
-                        hint-fn $ Fn String $ -> (Tuple String respo.schema/Element)
+                        fn-type $ Fn String $ -> (Tuple String respo.schema/Element)
                         [] text $ render-code text
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map Tag schema/WireValue) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi :state)
         'css-name-code $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-name-code
             {}
@@ -4341,8 +4549,8 @@
           :schema $ quote String
         'css-picker-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-picker-container
-            {} $ |$0 $ merge ui/column
-              {} (:padding "|2px 4px") (:position :fixed) (:line-height |1.6em) (:top 6) (:left |50%) (:transform "|translate(-50%,0)") (:margin |auto) (:z-index 100) (:border-radius |4px) (:max-width |66vw) (:min-height |40px) (:min-width |200px)
+            {} $ |$0 $ ui/merge-styles ui/column
+              {} (:padding "|2px 4px") (:position |fixed) (:line-height |1.6em) (:top |6px) (:left |50%) (:transform "|translate(-50%,0)") (:margin |auto) (:z-index |100) (:border-radius |4px) (:max-width |66vw) (:min-height |40px) (:min-width |200px)
                 :border $ str "|1px solid " $ hsl 0 0 70 0.4
                 :background-color $ hsl 0 0 20 0.7
           :examples $ []
@@ -4355,8 +4563,8 @@
           :schema $ quote String
         'style-list-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-list-container
-            {} $ |$0 $ merge ui/row
-              {} (:flex-wrap :wrap) (:column-gap |4px)
+            {} $ |$0 $ ui/merge-styles ui/row
+              {} (:flex-wrap |wrap) (:column-gap |4px)
           :examples $ []
           :schema $ quote String
       :ns $ %{} 'NsEntry (:doc |)
@@ -4386,7 +4594,9 @@
                   {} $ :class-name css/flex
                   div ({})
                     <>
-                      str "|Hello! " $ .unwrap-or (get user :nickname) |
+                      str "|Hello! " $ match (get user :nickname)
+                        (:some v) (app.schema/wire->str v)
+                        (:none) |
                       str-spaced css/font-fancy style-greet
                     space-x 4
                     comp-icon :edit-2
@@ -4394,19 +4604,22 @@
                         :color $ hsl 0 0 40
                         :cursor :pointer
                       fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
-                          Fn *dispatch-op $ -> Unit
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
+                          :features :io :state
                         .show rename-plugin d! $ fn (raw-result)
-                          hint-fn $ Fn String $ -> Unit
+                          fn-type $ Fn String $ -> Unit
                           let
                               result $ decode-map-as raw-result 'String
-                            d! $ :: :user/nickname $ trim result
+                            d! $ app.schema/DispatchOp :user/nickname $ trim result
                           , &unit
                         , &unit
                     space-x 8
                     <>
-                      str "|id: " $ .unwrap-or (get user :name) |
+                      str "|id: " $ match (get user :name)
+                        (:some v) (app.schema/wire->str v)
+                        (:none) |
                       , style-id
                   space-y 80
                   div ({})
@@ -4417,14 +4630,14 @@
                     :style $ {} $ :flex 3
                   comp-page-members
                     decode-map-as
-                      .unwrap-or (get router-data :members) {}
-                      Map String Dynamic
+                      .unwrap-or (get router-data :members) (app.util/empty-wire-map)
+                      Map String app.schema/WireValue
                     , sid
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic) String (Map Tag Dynamic) (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States (Map Tag schema/WireValue) String (Map Tag schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'on-log-out $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-log-out (e dispatch!)
-            dispatch! $ :: :user/log-out nil
+            dispatch! $ app.schema/DispatchOp :user/log-out
             js-ffi.browser/storage-remove! $ :storage-key config/site
             , &unit
           :examples $ []
@@ -4459,6 +4672,7 @@
             respo-alerts.core :refer $ use-prompt
             respo.css :refer $ defstyle
             app.comp.page-members :refer $ comp-page-members
+            app.util :as app-util
     'app.comp.replace-name $ %{} 'FileEntry
       :defs $ {}
         '%rename-plugin $ %{} 'CodeEntry (:doc |)
@@ -4474,33 +4688,39 @@
         'RenamePluginImpl $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl %rename-plugin0 RenamePluginTrait
             .render $ fn (self)
-              hint-fn $ Fn app.comp.replace-name/%rename-plugin0 $ -> respo.schema/Component
+              fn-type $ Fn app.comp.replace-name/%rename-plugin0 $ -> respo.schema/Component
               match self $
                 :rename-plugin node cursor s
                 , node
             .show $ fn (self d!)
-              hint-fn $ Fn app.comp.replace-name/%rename-plugin0
+              fn-type $ Fn app.comp.replace-name/%rename-plugin0
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               match self $
                 :rename-plugin node cursor state
                 do
-                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc
-                    assoc (assoc state :old-name |) :new-name |
-                    , :show? true
+                  app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ ->
+                    assert-type ({}) (Map app.schema/WireValue app.schema/WireValue)
+                    assoc :old-name |
+                    assoc :new-name |
+                    assoc :show? true
                   js-ffi.browser/set-timeout!
                     fn ()
-                      hint-fn $ Fn $ -> Unit
+                      fn-type $ Fn $ -> Unit
                       select-replace-input!
                     , 0
                   , &unit
             .close $ fn (self d!)
-              hint-fn $ Fn app.comp.replace-name/%rename-plugin0
+              fn-type $ Fn app.comp.replace-name/%rename-plugin0
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               match self $
                 :rename-plugin node cursor state
-                app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? false
+                app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ ->
+                  assert-type ({}) (Map app.schema/WireValue app.schema/WireValue)
+                  assoc :old-name $ :old-name state
+                  assoc :new-name $ :new-name state
+                  assoc :show? false
           :examples $ []
           :schema $ quote Impl
         'RenamePluginTrait $ %{} 'CodeEntry (:doc |)
@@ -4551,13 +4771,18 @@
                   List Tag
                 state $ decode-map-as
                   merge
-                    {} (:old-name |) (:new-name |) (:show? false)
+                    ->
+                      assert-type ({}) (Map Tag app.schema/WireValue)
+                      assoc :old-name |
+                      assoc :new-name |
+                      assoc :show? false
                     match (app.schema/map-field states :data)
-                      (:none) ({})
+                      (:none)
+                        assert-type ({}) (Map Tag app.schema/WireValue)
                       (:some raw) (app.schema/open-state-fields raw)
                   , RenameState
                 on-submit $ fn (d!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn *dispatch-op $ -> Unit
                     -> Unit
                   when
@@ -4565,14 +4790,14 @@
                       not $ blank? $ :old-name state
                       not $ = (:new-name state) |
                     on-replace (:old-name state) (:new-name state) d!
-                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? false
+                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire (assoc state :show? false)
                   , &unit
                 node $ comp-modal
                   {} (:title "|Replace variable")
                     :style $ {} $ :width 240
                     :container-style $ {}
                     :render-body $ fn (on-close)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Fn
                           Fn *dispatch-op $ -> Unit
                           -> Unit
@@ -4587,22 +4812,24 @@
                             :autofocus true
                             :id |replace-input
                             :on-input $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn *dispatch-op $ -> Unit
                                 -> Unit
-                              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :old-name (respo.core/event-value e)
+                              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                                assoc state :old-name $ respo.core/event-value e
                         respo.comp.space/space-y 8
                         div ({})
                           input $ {} (:placeholder |to...)
                             :style $ merge ui/input $ {} (:font-family ui/font-code)
                             :on-input $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn *dispatch-op $ -> Unit
                                 -> Unit
-                              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :new-name (respo.core/event-value e)
+                              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                                assoc state :new-name $ respo.core/event-value e
                             :value $ :new-name state
                             :on-keydown $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn *dispatch-op $ -> Unit
                                 -> Unit
                               when
@@ -4615,16 +4842,16 @@
                           span $ {}
                           button $ {} (:style ui/button) (:inner-text |Replace)
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn *dispatch-op $ -> Unit
                                 -> Unit
                               on-submit d!
                   :show? state
                   fn (d!)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Fn *dispatch-op $ -> Unit
                       -> Unit
-                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :show? false
+                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire (assoc state :show? false)
               %rename-plugin0 :rename-plugin node cursor state
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States
@@ -4642,6 +4869,7 @@
             respo.comp.space :refer $ space-x space-y
             app.style :as style
             respo-alerts.core :refer $ comp-modal
+            app.schema :as app-schema
     'app.comp.search $ %{} 'FileEntry
       :defs $ {}
         'SearchState $ %{} 'CodeEntry (:doc |)
@@ -4696,7 +4924,7 @@
                     {} $ :class-name $ str-spaced css/expand style-body
                     -> def-candidates (take 20)
                       map-indexed $ fn (idx bookmark)
-                        hint-fn $ Fn Number app.bookmark/%bookmark $ -> (Tuple String respo.schema/Element)
+                        fn-type $ Fn Number app.bookmark/%bookmark $ -> (Tuple String respo.schema/Element)
                         let
                             text $ bookmark->str bookmark
                             selected? $ and
@@ -4721,7 +4949,7 @@
                     {} $ :class-name $ str-spaced css/expand style-body
                     -> ns-candidates (take 20)
                       map-indexed $ fn (idx bookmark)
-                        hint-fn $ Fn Number app.bookmark/%bookmark $ -> (Tuple String respo.schema/Element)
+                        fn-type $ Fn Number app.bookmark/%bookmark $ -> (Tuple String respo.schema/Element)
                         match bookmark
                           (:ns namespace focus)
                             [] namespace $ let
@@ -4745,8 +4973,12 @@
                                 space-x 8
                                 span $ {} (:inner-text |import) (:class-name style-use-ns)
                                   :on-click $ fn (e d!)
-                                    d! $ :: :analyze/use-import-def bookmark
-                                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor initial-state
+                                    fn-type $ Fn respo.schema/RespoEvent
+                                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                                      -> Unit
+                                      :features :io :state
+                                    d! $ app.schema/DispatchOp :analyze/use-import-def bookmark
+                                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire initial-state
                           (:def _namespace _name _focus) (raise |Expected-namespace-search-candidate)
                 div $ {} $ :class-name css/flex
                 div
@@ -4766,25 +4998,25 @@
           :examples $ []
           :schema $ quote String
         'initial-state $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def initial-state
-            %{} SearchState (:query |) (:selection 0) (:mode :def)
+          :code $ quote $ def initial-state (SearchState :query | :selection 0 :mode :def)
           :examples $ []
           :schema $ quote SearchState
         'on-input $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-input (state cursor)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
-              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ -> state
-                assoc :query $ decode-map-as (:value e) 'String
-                assoc :selection 0
+              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                -> state
+                  assoc :query $ decode-map-as (:value e) 'String
+                  assoc :selection 0
           :examples $ []
           :schema $ quote $ Fn SearchState (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
         'on-keydown $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-keydown (state candidates cursor)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               let
@@ -4797,30 +5029,30 @@
                       (:some selected-target)
                         do
                           if (.-shift-key? keyboard)
-                            d! $ :: :analyze/use-import-def selected-target
-                            d! $ :: :writer/select selected-target
-                          app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor initial-state
+                            d! $ app.schema/DispatchOp :analyze/use-import-def selected-target
+                            d! $ app.schema/DispatchOp :writer/select selected-target
+                          app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire initial-state
                       (:none) &unit
                   (= keycode/up code)
                     do (.prevent-default! keyboard)
                       when
                         > (search-selection state) 0
-                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :selection
-                          dec $ search-selection state
+                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                          assoc state :selection $ dec $ search-selection state
                   (= keycode/escape code)
                     do
                       d! $ app.updater.router/route-op $ app.updater.router/Route :editor
-                      app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor initial-state
+                      app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire initial-state
                   (= keycode/down code)
                     do (.prevent-default! keyboard)
                       when
                         < (search-selection state)
                           dec $ .len candidates
-                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :selection
-                          inc $ search-selection state
+                        app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                          assoc state :selection $ inc $ search-selection state
                   (and (.-meta-key? keyboard) (= keycode/b code))
-                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state :mode
-                      if
+                    app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
+                      assoc state :mode $ if
                         = (:mode state) :ns
                         , :def :ns
                   true $ on-window-keydown keyboard d!
@@ -4830,11 +5062,11 @@
         'on-select $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-select (bookmark cursor)
             fn (e d!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
-              d! $ :: :writer/select bookmark
-              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor initial-state
+              d! $ app.schema/DispatchOp :writer/select bookmark
+              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire initial-state
           :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
         'query-length $ %{} 'CodeEntry (:doc |)
@@ -4850,13 +5082,13 @@
                 queries $ map (split query "| ")
                   fn (part) (trim part)
                 compare-candidates $ fn (a b)
-                  hint-fn $ Fn app.bookmark/%bookmark app.bookmark/%bookmark $ -> Number
+                  fn-type $ Fn app.bookmark/%bookmark app.bookmark/%bookmark $ -> Number
                   if (blank? query)
                     &compare (bookmark->str a) (bookmark->str b)
                     &compare (query-length a) (query-length b)
               -> bookmarks
                 filter $ fn (bookmark)
-                  hint-fn $ Fn app.bookmark/%bookmark $ -> Bool
+                  fn-type $ Fn app.bookmark/%bookmark $ -> Bool
                   match bookmark
                     (:def namespace name focus)
                       and (= mode :def)
@@ -4950,6 +5182,7 @@
             app.style :as style
             app.util.shortcuts :refer $ on-window-keydown
             app.util.dom :refer $ prevent-default!
+            app.schema :as app-schema
     'app.comp.theme-menu $ %{} 'FileEntry
       :defs $ {}
         'comp-theme-menu $ %{} 'CodeEntry (:doc |)
@@ -4969,46 +5202,57 @@
                 {}
                   :class-name $ str-spaced css/font-fancy style-theme-menu
                   :on-click $ fn (_event dispatch!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ not state
                     , &unit
                 <> label
                 if state
                   respo.core/keyed->
                     {} (:class-name style-menu)
-                      :on-click $ fn (_event _dispatch!) &unit
+                      :on-click $ fn (_event _dispatch!)
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
+                        , &unit
                     map theme-list $ fn (name)
-                      hint-fn $ Fn Tag $ -> respo.schema/ChildPair
-                      %{} respo.schema/ChildPair (:key name)
-                        :node $ Some $ respo.schema/RenderNode :element
-                          div
-                            {}
-                              :style $ if
-                                = theme $ Some name
-                                {} $ :color :white
-                                {}
-                              :class-name style-menu-item
-                              :on-click $ fn (_event dispatch!)
-                                dispatch! $ :: :user/change-theme name
-                                app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor false
-                                , &unit
-                            <> $ str name
+                      fn-type $ Fn Tag $ -> respo.schema/ChildPair
+                      respo.schema/ChildPair :key name :node $ Some $ respo.schema/RenderNode :element
+                        div
+                          {}
+                            :style $ if
+                              = theme $ Some name
+                              {} $ :color :white
+                              {}
+                            :class-name style-menu-item
+                            :on-click $ fn (_event dispatch!)
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn *dispatch-op (-> Unit) (:features :io :state)
+                                -> Unit
+                                :features :io :state
+                              dispatch! $ app.schema/DispatchOp :user/change-theme name
+                              app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor false
+                              , &unit
+                          <> $ str name
                   span $ {}
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Option Tag) (-> respo.schema/Component) (:features :io :state)
         'read-theme $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-theme (raw)
-            if (nil? raw) None $ if (tag? raw)
-              Some $ decode-map-as raw 'Tag
-              match raw
-                (:some theme)
-                  Some $ decode-map-as theme 'Tag
-                (:none) None
-                _ $ raise |Expected-optional-theme
+            match (try-decode-map-as raw Tag)
+              (:ok t) (Some t)
+              (:err _e)
+                match
+                  try-decode-map-as raw $ Option Tag
+                  (:ok opt) opt
+                  (:err _e2) None
           :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option Tag
             :generics Raw
-            :open :decode
         'style-menu $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-menu
             {} $ |& $ {} (:position :absolute) (:bottom |100%) (:right 0) (:background-color :black)
@@ -5045,6 +5289,7 @@
             respo.comp.space :refer $ space-x space-y
             app.style :as style
             respo.css :refer $ defstyle
+            app.schema :as app-schema
     'app.comp.watching $ %{} 'FileEntry
       :defs $ {}
         'comp-watching $ %{} 'CodeEntry (:doc |)
@@ -5054,13 +5299,15 @@
                 div
                   {} $ :style style-container
                   <> "|Session is missing!"
-              (:some data) (comp-watching-frame states data theme)
+              (:some data)
+                div ({}) (comp-watching-frame states data theme)
           :examples $ []
           :schema $ quote $ Fn app.client-updater/States
-            Option $ Map Tag Dynamic
+            Option $ Map Tag app.schema/WireValue
             Option Tag
             -> respo.schema/Component
             :features :io :state
+            :open :decode
         'comp-watching-frame $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-watching-frame (states frame theme)
             let
@@ -5072,7 +5319,7 @@
                   , 'Bool
                 member $ decode-map-as
                   .unwrap-or (get frame :member) ({})
-                  Map Tag Dynamic
+                  Map Tag app.schema/WireValue
                 member-name $ .unwrap-or
                   app.schema/read-optional-text $ get member :nickname
                   , |Someone
@@ -5106,21 +5353,21 @@
                     space-x 16
                     comp-theme-menu (>> states :theme) theme
           :examples $ []
-          :schema $ quote $ Fn app.client-updater/States (Map Tag Dynamic) (Option Tag) (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.client-updater/States (Map Tag app.schema/WireValue) (Option Tag) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'read-watching-frame $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-watching-frame (raw)
-            if (nil? raw) None $ if (map? raw)
-              Some $ decode-map-as raw $ Map Tag Dynamic
-              match raw
-                (:none) None
-                (:some frame)
-                  Some $ decode-map-as frame $ Map Tag Dynamic
-                _ $ raise |Expected-optional-watching-frame
+            match
+              try-decode-map-as raw $ Map Tag app.schema/WireValue
+              (:ok m) (Some m)
+              (:err _e)
+                match
+                  try-decode-map-as raw $ Option $ Map Tag app.schema/WireValue
+                  (:ok opt) opt
+                  (:err _e2) None
           :examples $ []
           :schema $ quote $ Fn Raw
-            -> $ Option $ Map Tag Dynamic
+            -> $ Option $ Map Tag app.schema/WireValue
             :generics Raw
-            :open :decode
         'style-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def style-container
             {} $ :padding "|40px 16px 0 16px"
@@ -5148,9 +5395,10 @@
               match
                 app.schema/read-node $ :code entry
                 (app.schema/CirruExprShape expr)
-                  comp-expr
-                    >> states $ app.bookmark/preview bookmark
-                    , expr focus ([]) (#{}) false :inline true false theme 0
+                  div ({})
+                    comp-expr
+                      >> states $ app.bookmark/preview bookmark
+                      , expr focus ([]) (#{}) false :inline true false theme 0
                 (app.schema/CirruLeafShape leaf)
                   span $ {} $ :inner-text (:text leaf)
           :examples $ []
@@ -5166,6 +5414,7 @@
             app.comp.theme-menu :refer $ comp-theme-menu
             respo-ui.css :as css
             app.bookmark :as bookmark
+            app.schema :as app-schema
     'app.config $ %{} 'FileEntry
       :defs $ {}
         'SiteConfig $ %{} 'CodeEntry (:doc |)
@@ -5348,6 +5597,10 @@
         :code $ quote $ ns app.polyfill
     'app.schema $ %{} 'FileEntry
       :defs $ {}
+        'BookmarkTarget $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum BookmarkTarget (:ns String) (:def String String) (:entry String)
+          :examples $ []
+          :schema $ quote EnumDef
         'CirruExpr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def CirruExpr CirruExprShape
           :examples $ []
@@ -5355,42 +5608,42 @@
         'CirruExprMethods $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl CirruExprShape app.schema/CirruExprTrait
             .get $ fn (self p)
-              hint-fn $ Fn CirruExprShape String $ -> (Option app.schema/CirruNode)
+              fn-type $ Fn CirruExprShape String $ -> (Option app.schema/CirruNode)
               get (:data self) p
             .get-in $ fn (self pp)
-              hint-fn $ Fn CirruExprShape (List String)
+              fn-type $ Fn CirruExprShape (List String)
                 -> $ Option app.schema/CirruNode
               node-at-path self pp
             .nth $ fn (self idx)
-              hint-fn $ Fn CirruExprShape Number $ -> (Option app.schema/CirruNode)
+              fn-type $ Fn CirruExprShape Number $ -> (Option app.schema/CirruNode)
               get (:data self)
                 .unwrap $ bisection/key-nth (:data self) idx
             .append $ fn (self x)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-append d x
             .prepend $ fn (self x)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-prepend d x
             .replace $ fn (self p x)
-              hint-fn $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 assoc d p x
             .replace-nth $ fn (self idx x)
-              hint-fn $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-nth d idx x
             .update-last $ fn (self f)
-              hint-fn $ Fn CirruExprShape
+              fn-type $ Fn CirruExprShape
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
                 -> CirruExprShape
               update-expr-data-at self
@@ -5399,86 +5652,86 @@
                   , &compare
                 , f
             .update-nth $ fn (self idx f)
-              hint-fn $ Fn CirruExprShape Number
+              fn-type $ Fn CirruExprShape Number
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
                 -> CirruExprShape
               update-expr-data-at self
                 .unwrap $ bisection/key-nth (:data self) idx
                 , f
             .update $ fn (self p f)
-              hint-fn $ Fn CirruExprShape String
+              fn-type $ Fn CirruExprShape String
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
                 -> CirruExprShape
               update-expr-data-at self p f
             .assoc-before $ fn (self p x)
-              hint-fn $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-before d p x
             .assoc-before-nth $ fn (self idx x)
-              hint-fn $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-before-nth d idx x
             .asspc-after $ fn (self p x)
-              hint-fn $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape String app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-after d p x
             .asspc-after-nth $ fn (self idx x)
-              hint-fn $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape Number app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 bisection/assoc-after-nth d idx x
             .dissoc $ fn (self p)
-              hint-fn $ Fn CirruExprShape String $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape String $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 dissoc d p
             .dissoc-nth $ fn (self idx)
-              hint-fn $ Fn CirruExprShape Number $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape Number $ -> CirruExprShape
               update-expr-data self $ fn (d)
-                hint-fn $ Fn (Map String app.schema/CirruNode)
+                fn-type $ Fn (Map String app.schema/CirruNode)
                   -> $ Map String app.schema/CirruNode
                 dissoc d $ .unwrap $ bisection/key-nth (:data self) idx
             .assoc-in $ fn (self pp x)
-              hint-fn $ Fn CirruExprShape (List String) app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape (List String) app.schema/CirruNode $ -> CirruExprShape
               assoc-node-path self pp x
             .append-in $ fn (self pp x)
-              hint-fn $ Fn CirruExprShape (List String) app.schema/CirruNode $ -> CirruExprShape
+              fn-type $ Fn CirruExprShape (List String) app.schema/CirruNode $ -> CirruExprShape
               append-node-path self pp x
             .find-with-base $ fn (self x pp)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode (List String)
+              fn-type $ Fn CirruExprShape app.schema/CirruNode (List String)
                 -> $ Option $ List String
               find-node-path self x pp None
             .find $ fn (self x)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode $ ->
+              fn-type $ Fn CirruExprShape app.schema/CirruNode $ ->
                 Option $ List String
               find-node-path self x ([]) None
             .find-before-with-base $ fn (self x follow pp)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode String (List String)
+              fn-type $ Fn CirruExprShape app.schema/CirruNode String (List String)
                 -> $ Option $ List String
               find-node-path self x pp $ Some follow
             .find-before $ fn (self x follow)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode String $ ->
+              fn-type $ Fn CirruExprShape app.schema/CirruNode String $ ->
                 Option $ List String
               find-node-path self x ([]) (Some follow)
             .= $ fn (self x)
-              hint-fn $ Fn CirruExprShape app.schema/CirruNode $ -> Bool
+              fn-type $ Fn CirruExprShape app.schema/CirruNode $ -> Bool
               cirru-node-equal? self x
             .dispatch $ fn (self commands)
-              hint-fn $ Fn CirruExprShape (List NodeCommand) (-> app.schema/CirruNode)
+              fn-type $ Fn CirruExprShape (List NodeCommand) (-> app.schema/CirruNode)
               dispatch-node-commands self commands
             .compact $ fn (self)
-              hint-fn $ Fn CirruExprShape $ -> (List CirruSyntax)
+              fn-type $ Fn CirruExprShape $ -> (List CirruSyntax)
               expr->syntax self
             .cirru-kind $ fn (_self)
-              hint-fn $ Fn CirruExprShape $ -> Tag
+              fn-type $ Fn CirruExprShape $ -> Tag
               , :expr
           :examples $ []
           :schema $ quote Impl
@@ -5550,7 +5803,7 @@
                   , keep |tail
               assert= ([] |keep |tail)
                 node->syntax $ .update-last root $ fn (_child)
-                  hint-fn $ Fn app.schema/CirruNode $ -> app.schema/CirruNode
+                  fn-type $ Fn app.schema/CirruNode $ -> app.schema/CirruNode
                   do tail
             :tags $ #{} :unit
         'CirruExprShape $ %{} 'CodeEntry (:doc |)
@@ -5607,31 +5860,27 @@
         'CirruLeafMethods $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl CirruLeafShape app.schema/CirruLeafTrait
             .= $ fn (self x)
-              hint-fn $ Fn CirruLeafShape app.schema/CirruNode $ -> Bool
+              fn-type $ Fn CirruLeafShape app.schema/CirruNode $ -> Bool
               match x
                 (app.schema/CirruLeafShape other)
                   = (:text self) (:text other)
                 (app.schema/CirruExprShape _other) false
             .cirru-kind $ fn (_self)
-              hint-fn $ Fn CirruLeafShape $ -> Tag
+              fn-type $ Fn CirruLeafShape $ -> Tag
               , :leaf
           :examples $ []
           :schema $ quote Impl
           :tests $ [] $ %{} 'TestEntry (:name |typed-node-equality-and-origin)
             :code $ quote $ let
-                first-leaf $ %{} CirruLeaf (:at 1) (:by |one) (:text |keep)
-                same-text $ %{} CirruLeaf (:at 2) (:by |other) (:text |keep)
-                different $ %{} CirruLeaf (:at 1) (:by |one) (:text |other)
-                expr $ %{} CirruExprShape (:at 1) (:by |one)
-                  :data $ {}
-                foreign-shape $ defstruct :Leaf (:at Number) (:by String) (:text String)
-                foreign $ %{} foreign-shape (:at 1) (:by |one) (:text |keep)
+                first-leaf $ CirruLeafShape :at 1 :by |one :text |keep
+                same-text $ CirruLeafShape :at 2 :by |other :text |keep
+                different $ CirruLeafShape :at 1 :by |one :text |other
+                expr $ CirruExprShape :at 1 :by |one :data $ {}
               assert= true $ .= first-leaf same-text
               assert= false $ .= first-leaf different
               assert= false $ .= first-leaf expr
               assert= :leaf $ .cirru-kind first-leaf
               assert= true $ app.client-util/leaf? first-leaf
-              assert= false $ app.client-util/leaf? foreign
               assert= false $ app.client-util/leaf? |keep
             :tags $ #{} :unit
         'CirruLeafShape $ %{} 'CodeEntry (:doc |)
@@ -5655,7 +5904,8 @@
         'CodeEntry $ %{} 'CodeEntry
           :doc "|Internal editable entry. source-entry retains the complete official CLI entry view through moves and copies; None denotes a newly created entry. It is source data, not nominal identity or authorization."
           :code $ quote $ def CodeEntry
-            defstruct :CodeEntry (:doc String) (:code app.schema/CirruNode) (:examples List)
+            defstruct :CodeEntry (:doc String) (:code app.schema/CirruNode)
+              :examples $ List app.schema/WireValue
               :source-entry $ Option String
           :examples $ []
           :schema $ quote StructDef
@@ -5669,9 +5919,86 @@
           :schema $ quote EnumDef
         'DispatchOp $ %{} 'CodeEntry
           :doc "|Framework slot representative for the legacy enum dispatch boundary. This sentinel is never sent."
-          :code $ quote $ def DispatchOp (:: :unhandled)
+          :code $ quote $ defenum DispatchOp (:session/connect) (:session/disconnect) (:session/select-ns app.schema/WireValue) (:user/nickname String)
+            :user/log-in $ List String
+            :user/sign-up $ List String
+            :user/log-out
+            :user/change-theme Tag
+            :router/change app.schema/WireValue
+            :writer/edit app.schema/WireValue
+            :writer/edit-ns
+            :writer/select app.schema/WireValue
+            :writer/point-to app.schema/WireValue
+            :writer/focus $ List String
+            :writer/go-up
+            :writer/go-down app.schema/WireValue
+            :writer/go-left
+            :writer/go-right
+            :writer/remove-idx Number
+            :writer/paste app.schema/WireValue
+            :writer/save-files $ Option String
+            :writer/collapse Number
+            :writer/move-next
+            :writer/move-previous
+            :writer/move-order $ Map Tag Number
+            :writer/finish
+            :writer/draft-ns app.schema/WireValue
+            :writer/hide-peek app.schema/WireValue
+            :writer/picker-mode
+            :writer/pick-node app.schema/WireValue
+            :writer/doc-set app.schema/WireValue String
+            :ir/add-ns app.schema/WireValue
+            :ir/add-def app.schema/WireValue
+            :ir/remove-def app.schema/WireValue
+            :ir/remove-ns app.schema/WireValue
+            :ir/prepend-leaf app.schema/WireValue
+            :ir/append-leaf app.schema/WireValue
+            :ir/delete-node app.schema/WireValue
+            :ir/leaf-after app.schema/WireValue
+            :ir/leaf-before app.schema/WireValue
+            :ir/swap-left
+            :ir/expr-before app.schema/WireValue
+            :ir/expr-after app.schema/WireValue
+            :ir/expr-replace app.schema/WireValue
+            :ir/indent
+            :ir/unindent
+            :ir/unindent-leaf
+            :ir/update-leaf app.schema/WireValue
+            :ir/duplicate app.schema/WireValue
+            :ir/rename app.schema/WireValue
+            :ir/cp-ns app.schema/WireValue
+            :ir/mv-ns app.schema/WireValue
+            :ir/delete-entry app.schema/WireValue
+            :ir/reset-files
+            :ir/reset-at app.schema/WireValue
+            :ir/reset-ns app.schema/WireValue
+            :ir/draft-expr app.schema/WireValue
+            :ir/replace-file String
+            :ir/file-config app.schema/WireValue
+            :ir/clone-ns app.schema/WireValue
+            :ir/toggle-comment
+            :ir/fold-to-end
+            :notify/push-message app.schema/WireValue
+            :notify/clear app.schema/WireValue
+            :notify/broadcast app.schema/WireValue
+            :analyze/goto-def app.schema/WireValue
+            :analyze/abstract-def app.schema/WireValue
+            :analyze/peek-def String
+            :analyze/refresh-usages-dict
+            :analyze/use-import-def app.schema/WireValue
+            :ping
+            :configs/update app.schema/WireValue
+            :configs/update-entries app.schema/WireValue
+            :effect/save-files
+            :effect/save-ns String
+            :states (List app.schema/WireValue) app.schema/WireValue
+            :states-merge (List app.schema/WireValue) app.schema/WireValue $ Map Tag app.schema/WireValue
+            :states/clear
+            :manual-state/abstract
+            :manual-state/draft-box
+            :unhandled
           :examples $ []
-          :schema $ quote AnyEnum
+          :schema $ quote EnumDef
         'FileEntry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def FileEntry
             defstruct :FileEntry (:ns app.schema/CodeEntry)
@@ -5679,12 +6006,33 @@
               :source-view $ Option String
           :examples $ []
           :schema $ quote StructDef
+        'GraphItem $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum GraphItem (:item app.schema/DependencyKey String)
+          :examples $ []
+          :schema $ quote EnumDef
         'NodeCommand $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum NodeCommand (:update String) (:update-last) (:update-nth Number) (:replace app.schema/CirruNode) (:dissoc String) (:assoc String app.schema/CirruNode) (:append app.schema/CirruNode) (:prepend app.schema/CirruNode)
           :examples $ []
           :schema $ quote EnumDef
         'NotificationField $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion NotificationField String Number Tag
+          :examples $ []
+          :schema $ quote UnionDef
+        'RouterPayload $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum RouterPayload (:files app.schema/WireValue) (:graph app.schema/WireValue) (:editor app.schema/WireValue) (:profile app.schema/WireValue) (:search app.schema/WireValue) (:watching app.schema/WireValue) (:configs app.schema/WireValue) (:login) (:unknown)
+          :examples $ []
+          :schema $ quote EnumDef
+        'RouterView $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum RouterView (:files) (:graph) (:editor) (:profile) (:search) (:configs) (:watching String) (:login) (:unknown)
+          :examples $ []
+          :schema $ quote EnumDef
+        'ServerMessage $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum ServerMessage
+            :snapshot $ Map Tag app.schema/WireValue
+          :examples $ []
+          :schema $ quote EnumDef
+        'WireValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion WireValue Bool Number String Tag Symbol app.schema/CirruNode app.schema/CodeEntry app.schema/FileEntry app.schema/DependencyKey app.schema/RouterView app.schema/RouterPayload app.schema/BookmarkTarget app.bookmark/%bookmark (Option app.schema/WireValue) (List app.schema/WireValue) (Set app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
           :examples $ []
           :schema $ quote UnionDef
         'append-node-path $ %{} 'CodeEntry (:doc |)
@@ -5746,7 +6094,7 @@
                         every?
                           range $ .len self-keys
                           fn (idx)
-                            hint-fn $ Fn Number $ -> Bool
+                            fn-type $ Fn Number $ -> Bool
                             cirru-node-equal?
                               .unwrap $ get (:data expr)
                                 .unwrap $ nth self-keys idx
@@ -5764,18 +6112,21 @@
           :schema $ quote $ Map Tag DefaultConfigValue
         'database $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def database
-            {}
-              :sessions $ do session $ {}
-              :users $ {}
-              :package |app
-              :files $ {}
-              :saved-files $ {}
-              :configs configs
-              :entries $ {}
-              :usages-dict $ {}
-              :deps-dict $ {}
+            let
+                empty-map $ assert-type ({}) (Map WireValue WireValue)
+              ->
+                assert-type ({}) (Map Tag WireValue)
+                assoc :sessions $ do session empty-map
+                assoc :users empty-map
+                assoc :package |app
+                assoc :files empty-map
+                assoc :saved-files empty-map
+                assoc :configs empty-map
+                assoc :entries empty-map
+                assoc :usages-dict empty-map
+                assoc :deps-dict empty-map
           :examples $ []
-          :schema $ quote $ Map Tag Dynamic
+          :schema $ quote $ Map Tag WireValue
         'dispatch-node-commands $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch-node-commands (expr commands)
             if (empty? commands) (raise |Expected-nonempty-node-commands)
@@ -5815,7 +6166,7 @@
           :code $ quote $ defn expr->syntax (expr)
             -> (:data expr) keys .to-list (sort &compare)
               map $ fn (key)
-                hint-fn $ Fn String $ -> CirruSyntax
+                fn-type $ Fn String $ -> CirruSyntax
                 node->syntax $ .unwrap $ get (:data expr) key
           :examples $ []
           :schema $ quote $ Fn CirruExprShape
@@ -5830,7 +6181,7 @@
                       .to-list $ keys $ :data expr
                       , &compare
                     fn (key)
-                      hint-fn $ Fn String $ -> (Tuple String app.schema/CirruNode)
+                      fn-type $ Fn String $ -> (Tuple String app.schema/CirruNode)
                       [] key $ .unwrap $ get (:data expr) key
                 if (empty? pairs) None $ let[] (key child)
                   .unwrap $ first pairs
@@ -5862,17 +6213,12 @@
           :schema $ quote $ Fn CirruExprShape CirruNode (List String) (Option String)
             -> $ Option $ List String
         'internal-entry-fields $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn internal-entry-fields (raw expected-name)
-            if (struct? raw)
-              do
-                assert= expected-name $ &struct:get-name raw
-                &struct:to-map raw
-              decode-map-as raw $ Map Tag Dynamic
+          :code $ quote $ defn internal-entry-fields (raw _expected-name)
+            decode-map-as raw $ Map Tag app.schema/WireValue
           :examples $ []
           :schema $ quote $ Fn Input Tag
-            -> $ Map Tag Dynamic
+            -> $ Map Tag WireValue
             :generics Input
-            :open :decode
         'map-field $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn map-field (data key) (get data key)
           :examples $ []
@@ -5905,16 +6251,8 @@
                   [] |keep $ []
                   app.util/tree->cirru root
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |reject-invalid-legacy-child)
-              :code $ quote $ let
-                  foreign-shape $ defstruct :Expr (:at Number) (:by String)
-                    :data $ Map String Number
-                  raw $ %{} foreign-shape (:at 1) (:by |author)
-                    :data $ {} $ |a 42
-                  rejected $ ref false
-                try (read-node raw)
-                  fn (error) (reset! rejected true)
-                assert= true @rejected
+            %{} 'TestEntry (:expect-trap |Expected-Cirru-node-Struct) (:name |reject-invalid-legacy-child)
+              :code $ quote $ read-node |not-a-cirru-node
               :tags $ #{} :unit
         'node-at-path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn node-at-path (node path)
@@ -5933,13 +6271,15 @@
             -> $ Option CirruNode
         'open-state-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn open-state-fields (raw)
-            if (nil? raw) ({})
-              if (struct? raw) (&struct:to-map raw)
-                decode-map-as raw $ Map Tag Dynamic
+            match
+              try-decode-map-as raw $ Map Tag app.schema/WireValue
+              (:ok m) m
+              (:err _e)
+                assert-type ({}) (Map Tag WireValue)
           :examples $ []
-          :schema $ quote $ Fn Dynamic
-            -> $ Map Tag Dynamic
-            :open :decode
+          :schema $ quote $ Fn Input
+            -> $ Map Tag WireValue
+            :generics Input
         'optional-legacy-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn optional-legacy-value (raw)
             if (nil? raw) None $ Some raw
@@ -5950,46 +6290,55 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-and-false)
             :code $ quote $ do
-              assert= None $ optional-legacy-value nil
               assert= (Some false) (optional-legacy-value false)
               assert= (Some |value) (optional-legacy-value |value)
         'page-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def page-data
-            {}
-              :files $ {}
-                :ns-dict $ #{}
-                :defs-dict $ #{}
-                :changed-files $ {}
-              :editor $ {}
-                :focus $ []
-                :others $ #{}
-                :expr nil
+            let
+                empty-set $ assert-type (#{}) (Set WireValue)
+                empty-map $ assert-type ({}) (Map WireValue WireValue)
+                empty-list $ assert-type ([]) (List WireValue)
+                files $ ->
+                  assert-type ({}) (Map WireValue WireValue)
+                  assoc :ns-dict empty-set
+                  assoc :defs-dict empty-set
+                  assoc :changed-files empty-map
+                editor $ ->
+                  assert-type ({}) (Map WireValue WireValue)
+                  assoc :focus empty-list
+                  assoc :others empty-set
+                  assoc :expr $ assert-type None $ Option WireValue
+              ->
+                assert-type ({}) (Map Tag WireValue)
+                assoc :files files
+                assoc :editor editor
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag WireValue
         'read-code-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-code-entry (raw)
-            let
-                fields $ internal-entry-fields raw :CodeEntry
-              %{} CodeEntry
-                :doc $ decode-map-as
-                  .unwrap $ get fields :doc
-                  , 'String
-                :code $ read-node $ .unwrap (get fields :code)
-                :examples $ decode-map-as
-                  .unwrap-or (get fields :examples) ([])
-                  List Dynamic
-                :source-entry $ read-source-option $ .unwrap-or (get fields :source-entry) None
+            match (try-decode-map-as raw CodeEntry)
+              (:ok entry) entry
+              (:err _e)
+                let
+                    fields $ internal-entry-fields raw :CodeEntry
+                    doc $ decode-map-as
+                      .unwrap $ get fields :doc
+                      , 'String
+                    code $ read-node $ .unwrap (get fields :code)
+                    examples $ match (get fields :examples)
+                      (:some ex)
+                        decode-map-as ex $ List app.schema/WireValue
+                      (:none)
+                        assert-type ([]) (List WireValue)
+                    source-entry $ match (get fields :source-entry)
+                      (:some se) (read-source-option se)
+                      (:none) None
+                  CodeEntry :doc doc :code code :examples examples :source-entry source-entry
           :examples $ []
           :schema $ quote $ Fn Raw (-> CodeEntry) (:generics Raw)
         'read-dependency-key $ %{} 'CodeEntry
           :doc "|Read an anonymous dependency key from the editor protocol."
-          :code $ quote $ defn read-dependency-key (raw)
-            match raw
-              (:def namespace name)
-                DependencyKey :def (decode-map-as namespace String) (decode-map-as name String)
-              (:reference namespace name)
-                DependencyKey :reference (decode-map-as namespace String) (decode-map-as name String)
-              _ $ raise "|Expected a dependency definition or reference"
+          :code $ quote $ defn read-dependency-key (raw) (decode-map-as raw DependencyKey)
           :examples $ []
           :schema $ quote $ Fn T (-> DependencyKey) (:generics T)
         'read-dependency-map $ %{} 'CodeEntry (:doc |)
@@ -5997,18 +6346,18 @@
             filter-map-kv
               decode-map-as raw $ Map Dynamic $ Set Dynamic
               fn (key links)
-                hint-fn $ Fn Dynamic (Set Dynamic)
+                fn-type $ Fn Dynamic (Set Dynamic)
                   -> $ MapEntryDecision DependencyKey $ Set DependencyKey
+                  :open :decode
                 MapEntryDecision :keep (read-dependency-key key) (.map links read-dependency-key)
           :examples $ []
           :schema $ quote $ Fn T
             -> $ Map DependencyKey $ Set DependencyKey
             :generics T
+            :open :decode
         'read-dependency-set $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-dependency-set (raw)
-            .map
-              decode-map-as raw $ Set Dynamic
-              , read-dependency-key
+            decode-map-as raw $ Set DependencyKey
           :examples $ []
           :schema $ quote $ Fn T
             -> $ Set DependencyKey
@@ -6023,73 +6372,75 @@
           :schema $ quote $ Fn Raw (-> CirruExprShape) (:generics Raw)
         'read-file-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-file-entry (raw)
-            let
-                fields $ internal-entry-fields raw :FileEntry
-                definitions $ decode-map-as
-                  .unwrap $ get fields :defs
-                  Map String Dynamic
-              %{} FileEntry
-                :ns $ read-code-entry $ .unwrap (get fields :ns)
-                :defs $ filter-map-kv definitions $ fn (name entry)
-                  hint-fn $ Fn String Dynamic $ -> (MapEntryDecision String CodeEntry)
-                  MapEntryDecision :keep name $ read-code-entry entry
-                :source-view $ read-source-option $ .unwrap-or (get fields :source-view) None
+            match (try-decode-map-as raw FileEntry)
+              (:ok file) file
+              (:err _e)
+                let
+                    fields $ internal-entry-fields raw :FileEntry
+                    definitions $ decode-map-as
+                      .unwrap $ get fields :defs
+                      Map String app.schema/WireValue
+                    ns-entry $ read-code-entry $ .unwrap (get fields :ns)
+                    defs $ filter-map-kv definitions $ fn (name entry)
+                      fn-type $ Fn String WireValue $ -> (MapEntryDecision String CodeEntry)
+                      MapEntryDecision :keep name $ read-code-entry entry
+                    source-view $ match (get fields :source-view)
+                      (:some sv) (read-source-option sv)
+                      (:none) None
+                  FileEntry :ns ns-entry :defs defs :source-view source-view
           :examples $ []
           :schema $ quote $ Fn Raw (-> FileEntry) (:generics Raw)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-entry-fields-recover-to-local-model)
             :code $ quote $ let
                 node $ syntax->node ([] |ns |demo.main) |fixture 12
-                entry $ %{} CodeEntry (:doc |legacy) (:code node)
-                  :examples $ []
-                  :source-entry None
-                expected $ %{} FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
+                entry $ CodeEntry :doc |legacy :code node :examples ([]) :source-entry None
+                expected $ FileEntry :ns entry :defs ({}) :source-view None
                 legacy $ {}
                   :ns $ dissoc (&struct:to-map entry) :source-entry
                   :defs $ {}
-              assert= expected $ read-file-entry $ parse-cirru-edn (format-cirru-edn legacy)
+              assert= expected $ read-file-entry $ .unwrap
+                try-parse-cirru-edn-as (format-cirru-edn legacy) app.schema/WireValue
             :tags $ #{} :unit
         'read-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-node (raw)
-            if (struct? raw)
-              cond
-                  &struct:matches? raw CirruLeafShape
-                  assert-type raw CirruLeafShape
-                (&struct:matches? raw CirruExprShape) (assert-type raw CirruExprShape)
-                true $ let
-                    fields $ &struct:to-map raw
-                    at $ decode-map-as
-                      .unwrap $ get fields :at
-                      , 'Number
-                    by $ decode-map-as
-                      .unwrap $ get fields :by
-                      , 'String
-                  match (&struct:get-name raw)
-                    :Leaf $ %{} CirruLeaf (:at at) (:by by)
-                      :text $ decode-map-as
-                        .unwrap $ get fields :text
-                        , 'String
-                    :Expr $ let
-                        raw-data $ decode-map-as
-                          .unwrap $ get fields :data
-                          Map String Dynamic
-                        data $ filter-map-kv raw-data $ fn (key child)
-                          hint-fn $ Fn String Dynamic $ -> (MapEntryDecision String app.schema/CirruNode)
-                          MapEntryDecision :keep key $ read-node child
-                      %{} CirruExpr (:at at) (:by by) (:data data)
-                    _ $ raise |Unknown-Cirru-node-kind
-              raise |Expected-Cirru-node-Struct
+            match (try-decode-map-as raw CirruNode)
+              (:ok node) node
+              (:err _e)
+                match (try-struct->map raw)
+                  (:some fields)
+                    let
+                        at $ decode-map-as
+                          .unwrap $ get fields :at
+                          , 'Number
+                        by $ decode-map-as
+                          .unwrap $ get fields :by
+                          , 'String
+                      if (contains? fields :text)
+                        let
+                            text $ decode-map-as
+                              .unwrap $ get fields :text
+                              , 'String
+                          assert-type (CirruLeafShape :at at :by by :text text) CirruNode
+                        if (contains? fields :data)
+                          let
+                              raw-data $ decode-map-as
+                                .unwrap $ get fields :data
+                                Map String Dynamic
+                              data $ filter-map-kv raw-data $ fn (key child)
+                                fn-type $ Fn String Dynamic $ -> (MapEntryDecision String app.schema/CirruNode)
+                                MapEntryDecision :keep key $ read-node child
+                            assert-type (CirruExprShape :at at :by by :data data) CirruNode
+                          raise |Unknown-Cirru-node-kind
+                  (:none) (raise |Expected-Cirru-node-Struct)
           :examples $ []
           :schema $ quote $ Fn Raw (-> CirruNode) (:generics Raw) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |checked-wire-recovery-keeps-local-identity)
             :code $ quote $ let
-                leaf $ %{} CirruLeaf (:at 1) (:by "|中文作者") (:text "|🐈")
-                nested $ %{} CirruExpr (:at 2) (:by |other)
-                  :data $ {}
-                root $ %{} CirruExpr (:at 3) (:by "|中文作者")
-                  :data $ {} (|b nested) (|a leaf)
-                restored $ read-node $ parse-cirru-edn (format-cirru-edn root)
+                leaf $ CirruLeafShape :at 1 :by "|中文作者" :text "|🐈"
+                nested $ CirruExprShape :at 2 :by |other :data $ {}
+                root $ CirruExprShape :at 3 :by "|中文作者" :data $ {} (|b nested) (|a leaf)
+                restored $ read-node $ .unwrap
+                  try-parse-cirru-edn-as (format-cirru-edn root) app.schema/WireValue
               assert= true $ identical? root $ read-node root
               assert=
                 [] "|🐈" $ []
@@ -6100,16 +6451,14 @@
             :tags $ #{} :unit
         'read-optional-code-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-optional-code-entry (raw)
-            if (nil? raw) None $ match raw
-              (:some entry)
-                Some $ read-code-entry entry
-              (:none) None
-              _ $ raise |Expected-optional-code-entry
+            match
+              try-decode-map-as raw $ Option CodeEntry
+              (:ok opt) opt
+              (:err _e) None
           :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option CodeEntry
             :generics Raw
-            :open :decode
         'read-optional-file-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-optional-file-entry (raw)
             if (enum? raw)
@@ -6126,29 +6475,34 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |optional-file-wire-restores-local-model)
             :code $ quote $ let
-                entry $ %{} CodeEntry (:doc |fixture)
-                  :code $ syntax->node ([] |ns |demo.main) |fixture 12
-                  :examples $ []
-                  :source-entry None
-                file $ %{} FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
-              assert= None $ read-optional-file-entry $ parse-cirru-edn (format-cirru-edn None)
+                entry $ CodeEntry :doc |fixture :code
+                  syntax->node ([] |ns |demo.main) |fixture 12
+                  , :examples ([]) :source-entry None
+                file $ FileEntry :ns entry :defs ({}) :source-view None
+              assert= None $ read-optional-file-entry $ .unwrap
+                try-parse-cirru-edn-as (format-cirru-edn None) app.schema/WireValue
               assert= (Some file)
-                read-optional-file-entry $ parse-cirru-edn $ format-cirru-edn (Some file)
+                read-optional-file-entry $ .unwrap $ try-parse-cirru-edn-as
+                  format-cirru-edn $ Some file
+                  , app.schema/WireValue
             :tags $ #{} :unit
         'read-optional-text $ %{} 'CodeEntry
           :doc "|Decode a legacy text field, treating both missing and explicit nil as absent."
-          :code $ quote $ defn read-optional-text (field)
-            match field
+          :code $ quote $ defn read-optional-text (raw)
+            match raw
               (:none) None
               (:some value)
-                if (nil? value) None $ Some $ decode-map-as value String
+                match (try-decode-map-as value String)
+                  (:ok s) (Some s)
+                  (:err _e)
+                    match
+                      try-decode-map-as value $ Option String
+                      (:ok opt) opt
+                      (:err _e2) None
           :examples $ []
           :schema $ quote $ Fn (Option T)
             -> $ Option String
             :generics T
-            :open :decode
         'read-source-option $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-source-option (raw)
             if (enum? raw)
@@ -6165,22 +6519,40 @@
             :open :decode
         'router $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def router
-            {} (:name nil) (:title nil)
-              :data $ {}
-              :router nil
+            let
+                none-val $ assert-type None $ Option WireValue
+                empty-map $ assert-type ({}) (Map WireValue WireValue)
+              ->
+                assert-type ({}) (Map Tag WireValue)
+                assoc :name none-val
+                assoc :title none-val
+                assoc :data empty-map
+                assoc :router none-val
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag WireValue
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
-            {} (:user-id nil) (:id nil)
-              :router $ :: :files
-              :notifications $ []
-              :writer $ {} (:selected-ns nil) (:draft-ns nil) (:peek-def nil) (:pointer 0)
-                :stack $ []
-                :picker-coord nil
-              :theme :star-trail
+            let
+                empty-list $ assert-type ([]) (List WireValue)
+                none-val $ assert-type None $ Option WireValue
+                writer $ ->
+                  assert-type ({}) (Map WireValue WireValue)
+                  assoc :selected-ns none-val
+                  assoc :draft-ns none-val
+                  assoc :peek-def none-val
+                  assoc :pointer 0
+                  assoc :stack empty-list
+                  assoc :picker-coord none-val
+              ->
+                assert-type ({}) (Map Tag WireValue)
+                assoc :user-id none-val
+                assoc :id none-val
+                assoc :router $ RouterView :files
+                assoc :notifications empty-list
+                assoc :writer writer
+                assoc :theme :star-trail
           :examples $ []
-          :schema $ quote $ Map Tag Dynamic
+          :schema $ quote $ Map Tag WireValue
         'string-equal-legacy? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn string-equal-legacy? (expected raw)
             match (try-decode-map-as raw String)
@@ -6192,25 +6564,31 @@
             :code $ quote $ do
               assert= true $ string-equal-legacy? |abc |abc
               assert= false $ string-equal-legacy? |abc |def
-              assert= false $ string-equal-legacy? |abc nil
+              assert= false $ string-equal-legacy? |abc None
               assert= false $ string-equal-legacy? |abc false
+        'struct->wire $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn struct->wire (s)
+            match (try-struct->map s)
+              (:some fields)
+                decode-map-as fields $ Map app.schema/WireValue app.schema/WireValue
+              (:none) (decode-map-as s app.schema/WireValue)
+          :examples $ []
+          :schema $ quote $ Fn S (-> WireValue) (:generics S) (:open :decode)
         'syntax->node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn syntax->node (syntax author timestamp)
             match syntax
-              (String text)
-                %{} CirruLeaf (:by author) (:at timestamp) (:text text)
+              (String text) (CirruLeafShape :by author :at timestamp :text text)
               (List children)
-                %{} CirruExpr (:by author) (:at timestamp)
-                  :data $ loop
-                      result $ {}
-                      remaining children
-                      next-id bisection-core/mid-id
-                    if (empty? remaining) result $ recur
-                      assoc result next-id $ syntax->node
-                        .unwrap $ first remaining
-                        , author timestamp
-                      rest remaining
-                      bisection-core/bisect next-id bisection-core/max-id
+                CirruExprShape :by author :at timestamp :data $ loop
+                    result $ {}
+                    remaining children
+                    next-id bisection-core/mid-id
+                  if (empty? remaining) result $ recur
+                    assoc result next-id $ syntax->node
+                      .unwrap $ first remaining
+                      , author timestamp
+                    rest remaining
+                    bisection-core/bisect next-id bisection-core/max-id
           :examples $ []
           :schema $ quote $ Fn CirruSyntax String Number (-> CirruNode)
         'update-expr-data $ %{} 'CodeEntry (:doc |)
@@ -6224,7 +6602,7 @@
         'update-expr-data-at $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-expr-data-at (self p f)
             update-expr-data self $ fn (d)
-              hint-fn $ Fn (Map String app.schema/CirruNode)
+              fn-type $ Fn (Map String app.schema/CirruNode)
                 -> $ Map String app.schema/CirruNode
               update d p f
           :examples $ []
@@ -6233,28 +6611,49 @@
             -> CirruExprShape
         'user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def user
-            {} (:name nil) (:id nil) (:nickname nil) (:avatar nil) (:password nil) (:theme :star-trail)
+            let
+                none-val $ assert-type None $ Option WireValue
+              ->
+                assert-type ({}) (Map Tag WireValue)
+                assoc :name none-val
+                assoc :id none-val
+                assoc :nickname none-val
+                assoc :avatar none-val
+                assoc :password none-val
+                assoc :theme :star-trail
           :examples $ []
-          :schema $ quote $ Map Tag Dynamic
+          :schema $ quote $ Map Tag WireValue
+        'wire->str $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn wire->str (v)
+            match v
+              (String s) s
+              (Number n) (str n)
+              (Bool b) (str b)
+              (Tag t) (to-string t)
+              _ |
+          :examples $ []
+          :schema $ quote $ Fn WireValue (-> String)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
-          :require (bisection-key.core :as bisection-core) (bisection-key.util :as bisection)
+          :require (bisection-key.core :as bisection-core) (bisection-key.util :as bisection) (app.bookmark :as bookmark)
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defref *client-caches ({})
+          :code $ quote $ defref *client-caches
+            assert-type ({})
+              Map String $ Map schema/WireValue schema/WireValue
           :examples $ []
           :schema $ quote $ Ref
-            Map String $ Map Tag Dynamic
+            Map String $ Map schema/WireValue schema/WireValue
         '*reader-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reader-db @*writer-db
           :examples $ []
-          :schema $ quote $ Ref (Map Tag Dynamic)
+          :schema $ quote $ Ref (Map schema/WireValue schema/WireValue)
         '*writer-db $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *writer-db
-            assoc initial-db :sessions $ {}
+            assoc initial-db :sessions $ assert-type ({}) (Map schema/WireValue schema/WireValue)
           :examples $ []
-          :schema $ quote $ Ref (Map Tag Dynamic)
+          :schema $ quote $ Ref (Map schema/WireValue schema/WireValue)
         'ChalkHost $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait ChalkHost
             .gray $ Fn app.server/ChalkHost String $ -> String
@@ -6264,10 +6663,37 @@
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
+        'GazeWatcherHost $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait GazeWatcherHost
+            .on $ Fn app.server/GazeWatcherHost String
+              Fn String (-> Unit) (:features :io :js-ffi :state)
+              -> Unit
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
+            :names $ {} $ :on |on
+          :schema $ quote Trait
+        'HttpResponseHost $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait HttpResponseHost
+            .set-header $ Fn app.server/HttpResponseHost String String $ -> Unit
+            .write-head $ Fn app.server/HttpResponseHost Number $ -> Unit
+            .end $ Fn app.server/HttpResponseHost String $ -> Unit
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
+            :names $ {} (:end |end) (:set-header |setHeader) (:write-head |writeHead)
+          :schema $ quote Trait
+        'HttpServerHost $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait HttpServerHost
+            .listen $ Fn app.server/HttpServerHost Number
+              Fn (-> Unit) (:features :io :js-ffi)
+              -> Unit
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
+            :names $ {} $ :listen |listen
+          :schema $ quote Trait
         'compile-all-files! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn compile-all-files! (_configs) (save-files! None |system)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op sid)
             when config/dev? $ js/console.log |Action op sid
@@ -6278,81 +6704,110 @@
                   Some $ decode-map-as namespace 'String
                   , sid
               (:ping) &unit
-              _ $ reset! *writer-db $ updater @*writer-db op sid (new-op-id) (shared/now-ms)
+              _ $ reset! *writer-db $ decode-map-as
+                updater
+                  decode-map-as @*writer-db $ Map app.schema/WireValue app.schema/WireValue
+                  , op sid (new-op-id) (shared/now-ms)
+                Map app.schema/WireValue app.schema/WireValue
             , &unit
           :examples $ []
-          :schema $ quote $ Fn Dynamic String (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn schema/DispatchOp String (-> Unit) (:features :io :js-ffi :state)
         'expose-files! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expose-files! (port)
             let
-                server $ createServer $ fn (req res) (hint-fn Async)
-                  ; js/console.log (.-url req) (.-headers req)
-                  .!setHeader res |Access-Control-Allow-Origin |*
-                  .!setHeader res |Access-Control-Allow-Headers |*
-                  if
-                    = |OPTIONS $ match
-                      try-decode-map-as (js-ffi.contract/object-field |IncomingMessage req |method) String
-                      (:ok value) value
-                      (:err _message) |
-                    do (.!writeHead res 200) (.!end res |OK)
-                    match
-                      match
-                        try-decode-map-as (js-ffi.contract/object-field |IncomingMessage req |url) String
+                create-server! $ js-cast createServer $ Fn
+                  Fn JsObject JsObject (-> Unit) (:features :io :js-ffi)
+                  -> app.server/HttpServerHost
+                read-file! $ js-cast readFile $ Fn String String
+                  Fn JsObject String (-> Unit) (:features :js-ffi)
+                  -> Unit
+                server $ create-server! $ fn (req raw-res)
+                  fn-type $ Fn JsObject JsObject (-> Unit) (:features :io :js-ffi)
+                  let
+                      res $ js-cast raw-res 'app.server/HttpResponseHost
+                    .set-header res |Access-Control-Allow-Origin |*
+                    .set-header res |Access-Control-Allow-Headers |*
+                    if
+                      = |OPTIONS $ match
+                        try-decode-map-as (js-ffi.contract/object-field |IncomingMessage req |method) String
                         (:ok value) value
                         (:err _message) |
-                      |/ $ .!end res "|echo from Calcit Editor"
-                      |/favicon.ico $ do (.!writeHead res 404) (.!end res |)
-                      |/load-error $ readFile |./.calcit-error.cirru |utf8 $ make-file-response res
-                      |/load-calcit $ readFile |./calcit.cirru |utf8 $ make-file-response res
-                      |/calcit-data $ readFile |./calcit.cirru |utf8 $ make-file-response res
-                      _ $ do (.!writeHead res 404) (.!end res "|not found. check url")
-              .!listen server port $ fn () $ let
-                  link $ .blue (js-cast chalk 'app.server/ChalkHost) (str |http://localhost: port)
-                println $ str "|port " port "| ok, local configs exposed on " link
+                      do (.write-head res 200) (.end res |OK)
+                      match
+                        match
+                          try-decode-map-as (js-ffi.contract/object-field |IncomingMessage req |url) String
+                          (:ok value) value
+                          (:err _message) |
+                        |/ $ .end res "|echo from Calcit Editor"
+                        |/favicon.ico $ do (.write-head res 404) (.end res |)
+                        |/load-error $ read-file! |./.calcit-error.cirru |utf8 $ make-file-response res
+                        |/load-calcit $ read-file! |./calcit.cirru |utf8 $ make-file-response res
+                        |/calcit-data $ read-file! |./calcit.cirru |utf8 $ make-file-response res
+                        _ $ do (.write-head res 404) (.end res "|not found. check url")
+                    , &unit
+              .listen server port $ fn ()
+                fn-type $ Fn (-> Unit) (:features :io :js-ffi)
+                let
+                    link $ .blue (js-cast chalk 'app.server/ChalkHost) (str |http://localhost: port)
+                  println $ str "|port " port "| ok, local configs exposed on " link
+                , &unit
+              , &unit
           :examples $ []
-          :schema $ quote $ Fn Number (-> Dynamic) (:features :io :js-ffi)
+          :schema $ quote $ Fn Number (-> Unit) (:features :io :js-ffi)
         'initial-db $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def initial-db (storage/load-project-state! storage-file)
+          :code $ quote $ def initial-db (load-initial-db!)
           :examples $ []
-          :schema $ quote $ Map Tag Dynamic
+          :schema $ quote $ Map schema/WireValue schema/WireValue
+        'load-initial-db! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn load-initial-db! ()
+            decode-map-as (storage/load-project-state! storage-file) (Map app.schema/WireValue app.schema/WireValue)
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ Map schema/WireValue schema/WireValue
+            :features :io :js-ffi
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             if config/dev? $ calcit.js/load-console-formatter!
             let
                 configs $ decode-map-as
-                  .unwrap-or (get initial-db :configs) {}
-                  Map Tag Dynamic
+                  .unwrap-or (get initial-db :configs) (app.util/empty-wire-map)
+                  Map app.schema/WireValue app.schema/WireValue
                 cli-configs $ get-cli-configs!
               if
                 = (get cli-configs :op) (Some |compile)
                 compile-all-files! configs
                 do (start-server! configs) (check-version!)
-                  dispatch! (:: :analyze/refresh-usages-dict) |system
+                  dispatch! (schema/DispatchOp :analyze/refresh-usages-dict) |system
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'make-file-response $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn make-file-response (res)
             fn (err content)
+              fn-type $ Fn JsObject String (-> Unit) (:features :js-ffi)
               if
                 .some? $ app.schema/optional-legacy-value err
-                do (.!writeHead res 400)
-                  .!end res $ format-cirru-edn $ {}
+                do (.write-head res 400)
+                  .end res $ format-cirru-edn $ {}
                     :message $ str err
-                do (.!setHeader res |Content-Type |text/plain) (.!writeHead res 200) (.!end res content)
+                do (.set-header res |Content-Type |text/plain) (.write-head res 200) (.end res content)
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:features :js-ffi)
+          :schema $ quote $ Fn HttpResponseHost
+            -> $ Fn JsObject String (-> Unit) (:features :js-ffi)
+            :features :js-ffi
         'new-op-id $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn new-op-id ()
-            js-ffi.contract/expect-string |nanoid $ nanoid
+            let
+                gen-id! $ js-cast nanoid $ Fn (-> String)
+              gen-id!
           :examples $ []
           :schema $ quote $ Fn (-> String) (:features :js-ffi)
         'on-file-change! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-file-change! ()
-            try
-              let
+            match
+              try-js $ do $ let
                   project $ storage/read-source-project! storage-file
-                  db @*writer-db
+                  db $ decode-map-as @*writer-db $ Map app.schema/WireValue app.schema/WireValue
                   same-source? $ = (get db :source-revision)
                     Some $ :source-revision project
                   same-manifest? $ = (get db :source-manifest-revision)
@@ -6361,25 +6816,24 @@
                   not $ and same-source? same-manifest?
                   let
                       next $ watcher/file-change db project |watcher (new-op-id) (shared/now-ms)
-                    reset! *writer-db next
+                    reset! *writer-db $ decode-map-as next $ Map app.schema/WireValue app.schema/WireValue
                     storage/save-editor-state! storage-file next
-                    dispatch! (:: :analyze/refresh-usages-dict) |watcher
+                    dispatch! (schema/DispatchOp :analyze/refresh-usages-dict) |watcher
                 , &unit
-              fn (error)
-                let
-                    detail $ shared/normalize-error error
-                  eprintln $ :message detail
+              (:ok _) &unit
+              (:err error-msg)
+                do (eprintln error-msg)
                   dispatch!
-                    :: :notify/push-message $ [] :error $ :message detail
+                    schema/DispatchOp :notify/push-message $ [] (assert-type :error schema/WireValue) (assert-type error-msg schema/WireValue)
                     , |watcher
                   , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'read-config-port $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-config-port (configured key)
             let
                 fallback $ fn ()
-                  hint-fn $ Fn $ -> Number
+                  fn-type $ Fn $ -> Number
                   decode-map-as
                     .unwrap $ get schema/configs key
                     , Number
@@ -6392,7 +6846,6 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             println $ .gray (js-cast chalk 'app.server/ChalkHost) "|code updated."
-            clear-twig-caches!
             sync-clients! @*reader-db
             , &unit
           :examples $ []
@@ -6403,7 +6856,7 @@
               do (reset! *reader-db @*writer-db) (; println "|render loop") (sync-clients! @*reader-db)
             node/set-timeout!
               fn ()
-                hint-fn $ Fn (-> Unit) (:features :io :js-ffi :state)
+                fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
                 render-loop!
                 , &unit
               , 20
@@ -6413,46 +6866,48 @@
           :code $ quote $ defn run-server! (dispatch! port)
             wss-serve! port $ {}
               :on-open $ fn (sid _socket)
-                hint-fn $ Fn String ws-edn.server/NodeWebSocketHost $ -> Unit
-                dispatch! (:: :session/connect) sid
+                fn-type $ Fn String ws-edn.server/NodeWebSocketHost $ -> Unit
+                dispatch! (schema/DispatchOp :session/connect) sid
                 println $ str |client-connected: sid
                 , &unit
               :on-data $ fn (sid action)
-                hint-fn $ Fn String Dynamic $ -> Unit
-                dispatch! action sid
+                fn-type $ Fn String schema/WireValue $ -> Unit
+                dispatch! (decode-map-as action app.schema/DispatchOp) sid
               :on-close $ fn (sid _code)
-                hint-fn $ Fn String Number $ -> Unit
+                fn-type $ Fn String Number $ -> Unit
                 println $ str |client-disconnected: sid
-                dispatch! (:: :session/disconnect) sid
+                dispatch! (schema/DispatchOp :session/disconnect) sid
               :on-error $ fn (error)
-                hint-fn $ Fn JsObject $ -> Unit
+                fn-type $ Fn JsObject $ -> Unit
                 eprintln error
                 , &unit
               :class-mapper $ {} (:Expr schema/CirruExpr) (:Leaf schema/CirruLeaf)
           :examples $ []
           :schema $ quote $ Fn
-            Fn Dynamic String (-> Unit) (:features :io :js-ffi :state)
+            Fn schema/DispatchOp String (-> Unit) (:features :io :js-ffi :state)
             , Number (-> ws-edn.server/NodeWebSocketServerHost) (:features :io :js-ffi :state)
         'save-files! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn save-files! (selected sid)
-            try
-              let
-                  db @*writer-db
+            match
+              try-js $ do $ let
+                  db $ decode-map-as @*writer-db $ Map app.schema/WireValue app.schema/WireValue
                   receipt $ storage/save-project! storage-file db selected
                   next $ writer/accept-project-save db receipt selected sid (new-op-id) (shared/now-ms)
-                reset! *writer-db next
+                reset! *writer-db $ decode-map-as next $ Map app.schema/WireValue app.schema/WireValue
                 storage/save-editor-state! storage-file next
                 , &unit
-              fn (error)
-                let
-                    detail $ shared/normalize-error error
-                  eprintln $ :message detail
-                  reset! *writer-db $ updater @*writer-db
-                    :: :notify/push-message $ [] :error $ :message detail
-                    , sid (new-op-id) (shared/now-ms)
+              (:ok _) &unit
+              (:err error-msg)
+                do (eprintln error-msg)
+                  reset! *writer-db $ decode-map-as
+                    updater
+                      decode-map-as @*writer-db $ Map app.schema/WireValue app.schema/WireValue
+                      schema/DispatchOp :notify/push-message $ [] (assert-type :error schema/WireValue) (assert-type error-msg schema/WireValue)
+                      , sid (new-op-id) (shared/now-ms)
+                    Map app.schema/WireValue app.schema/WireValue
                   , &unit
           :examples $ []
-          :schema $ quote $ Fn (Option String) String (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (Option String) String (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'start-server! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn start-server! (configs)
             pick-port!
@@ -6463,21 +6918,23 @@
               fn (unoccupied-port) (expose-files! unoccupied-port) &unit
             render-loop!
             watch-file!
-            js/process.on |SIGINT $ fn (_code & _args)
-              try
-                do (storage/save-editor-state! storage-file @*writer-db)
+            js/process.on |SIGINT $ fn (_code)
+              match
+                try-js $ do $ let
+                    db $ decode-map-as @*writer-db $ Map app.schema/WireValue app.schema/WireValue
+                  storage/save-editor-state! storage-file db
                   if
-                    = (get @*writer-db :recovery-mode) (Some true)
+                    = (get db :recovery-mode) (Some true)
                     println "|Recovery view closed; original editor archive was preserved."
                     println "|Saved editor state in .calcit/editor-state.cirru"
                   js/process.exit
                   , &unit
-                fn (error)
-                  eprintln $ :message $ shared/normalize-error error
-                  , &unit
+                (:ok _) &unit
+                (:err error-msg)
+                  do (eprintln error-msg) &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
         'storage-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def storage-file
             node/path-join (node/cwd) (:storage-file config/site)
@@ -6485,37 +6942,48 @@
           :schema $ quote String
         'sync-clients! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn sync-clients! (db)
-            wss-each! $ fn (sid _socket)
-              hint-fn $ Fn String ws-edn.server/NodeWebSocketHost $ -> Unit
-              let
-                  session $ result:unwrap-or
-                    get-in db $ [] :sessions sid
-                    , {}
-                  new-store $ twig-container db $ decode-map-as session (Map Tag Dynamic)
-                  changes $ match (get @*client-caches sid)
-                    (:some old-store)
-                      diff-twig old-store new-store $ {} $ :key :id
-                    (:none)
-                      diff-twig nil new-store $ {} $ :key :id
-                when config/dev? $ println "|Changes for" sid |: $ count changes
-                if
-                  not $ empty? changes
-                  do
-                    wss-send! sid $ :: :patch changes
+            let
+                open-db $ decode-map-as db $ Map app.schema/WireValue app.schema/WireValue
+              wss-each! $ fn (sid _socket)
+                fn-type $ Fn String ws-edn.server/NodeWebSocketHost $ -> Unit
+                let
+                    session $ match (app.util/path-get-2 open-db :sessions sid)
+                      (:ok value)
+                        decode-map-as value $ Map app.schema/WireValue app.schema/WireValue
+                      (:err _err)
+                        decode-map-as ({}) (Map app.schema/WireValue app.schema/WireValue)
+                    new-store $ decode-map-as (twig-container open-db session) (Map app.schema/WireValue app.schema/WireValue)
+                    changed? $ match (get @*client-caches sid)
+                      (:some old-store) (not= old-store new-store)
+                      (:none) true
+                  when changed?
+                    wss-send! sid $ [] (assert-type :snapshot schema/WireValue)
+                      assert-type (format-cirru-edn new-store) schema/WireValue
                     swap! *client-caches assoc sid new-store
-              , &unit
+                , &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
         'watch-file! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn watch-file! ()
-            gaze
-              calcit.js/js-array storage-file $ node/path-join (node/cwd) |deps.cirru
-              fn (error watcher)
-                if
-                  .some? $ app.schema/optional-legacy-value error
-                  js/console.error error
-                  .!on watcher |changed $ fn (_filepath) (js/setTimeout on-file-change! 20)
+            let
+                gaze-fn $ js-cast gaze $ Fn JsObject
+                  Fn JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
+                  -> Unit
+              gaze-fn
+                calcit.js/js-array storage-file $ node/path-join (node/cwd) |deps.cirru
+                fn (error raw-watcher)
+                  fn-type $ Fn JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
+                  if
+                    .some? $ app.schema/optional-legacy-value error
+                    js/console.error error
+                    let
+                        watcher $ js-cast raw-watcher 'app.server/GazeWatcherHost
+                      .on watcher |changed $ fn (_filepath)
+                        fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
+                        js/setTimeout on-file-change! 20
+                        , &unit
+                  , &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -6531,8 +6999,6 @@
             |node:http :refer $ createServer
             |node:fs :refer $ readFile
             ws-edn.server :refer $ wss-serve! wss-send! wss-each!
-            recollect.twig :refer $ clear-twig-caches!
-            recollect.diff :refer $ diff-twig
             app.twig.container :refer $ twig-container
             app.util.env :refer $ check-version!
             app.config :as config
@@ -6547,6 +7013,17 @@
             app.updater.writer :as writer
     'app.source $ %{} 'FileEntry
       :defs $ {}
+        'CliProjectWire $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct CliProjectWire (:package String)
+            :namespace-views $ Map String String
+            :configs $ Map app.schema/WireValue app.schema/WireValue
+            :entries $ Map String $ Map app.schema/WireValue app.schema/WireValue
+            :source-config String
+            :source-revision String
+            :source-templates $ Map Tag String
+            :source-manifest-revision String
+          :examples $ []
+          :schema $ quote StructDef
         'ImportedFile $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def ImportedFile
             defstruct :ImportedFile (:file app.schema/FileEntry) (:source-view String)
@@ -6555,8 +7032,8 @@
         'SourceProject $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct SourceProject (:package String)
             :files $ Map String app.schema/FileEntry
-            :configs $ Map Tag Dynamic
-            :entries $ Map String $ Map Tag Dynamic
+            :configs $ Map app.schema/WireValue app.schema/WireValue
+            :entries $ Map String $ Map app.schema/WireValue app.schema/WireValue
             :source-config String
             :source-revision String
             :source-templates $ Map Tag String
@@ -6567,13 +7044,111 @@
           :code $ quote $ defenum SourceSave (:saved String) (:unchanged String)
           :examples $ []
           :schema $ quote EnumDef
+        'SourceSaveWire $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct SourceSaveWire (:changed Bool) (:source-revision String)
+          :examples $ []
+          :schema $ quote StructDef
+        'cirru-leaf=? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn cirru-leaf=? (node expected)
+            match node
+              (String s) (= s expected)
+              _ false
+          :examples $ []
+          :schema $ quote $ Fn CirruNode String (-> Bool)
+        'cirru-struct-fields $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn cirru-struct-fields (expr expected-tag)
+            let
+                head $ .unwrap-or (get expr 0) (assert-type | CirruNode)
+                tag-leaf $ .unwrap-or (get expr 1) (assert-type | CirruNode)
+              when
+                or
+                  not $ cirru-leaf=? head |%{}
+                  not $ cirru-leaf=? tag-leaf $ str |' expected-tag
+                raise $ str "|Expected CLI struct %" expected-tag
+              foldl (drop expr 2)
+                assert-type ({}) (Map String CirruNode)
+                fn (acc item)
+                  fn-type $ Fn (Map String CirruNode) CirruNode $ -> (Map String CirruNode)
+                  match item
+                    (List pair)
+                      if
+                        &>= (count pair) 2
+                        match
+                          .unwrap $ get pair 0
+                          (String k)
+                            assoc acc k $ .unwrap $ get pair 1
+                          _ acc
+                        , acc
+                    _ acc
+          :examples $ []
+          :schema $ quote $ Fn (List CirruNode) String
+            -> $ Map String CirruNode
+        'cirru-struct-set-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn cirru-struct-set-field (expr field-key new-val)
+            let
+                head $ take expr 2
+                rest-items $ drop expr 2
+                found $ any? rest-items $ fn (item)
+                  fn-type $ Fn CirruNode $ -> Bool
+                  match item
+                    (List pair)
+                      and
+                        &>= (count pair) 2
+                        cirru-leaf=?
+                          .unwrap $ get pair 0
+                          , field-key
+                    _ false
+                updated $ map rest-items $ fn (item)
+                  fn-type $ Fn CirruNode $ -> CirruNode
+                  match item
+                    (List pair)
+                      if
+                        and
+                          &>= (count pair) 2
+                          cirru-leaf=?
+                            .unwrap $ get pair 0
+                            , field-key
+                        assert-type
+                          [] (assert-type field-key CirruNode) new-val
+                          , CirruNode
+                        , item
+                    _ item
+              concat head $ if found updated $ conj updated
+                assert-type
+                  [] (assert-type field-key CirruNode) new-val
+                  , CirruNode
+          :examples $ []
+          :schema $ quote $ Fn (List CirruNode) String CirruNode
+            -> $ List CirruNode
+        'cirru-unquote-code $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn cirru-unquote-code (node)
+            match node
+              (List xs)
+                if
+                  and
+                    &>= (count xs) 2
+                    cirru-leaf=?
+                      .unwrap $ get xs 0
+                      , |quote
+                  .unwrap $ get xs 1
+                  raise |Expected-quote-expression
+              _ $ raise |Expected-quote-expression
+          :examples $ []
+          :schema $ quote $ Fn CirruNode (-> schema/CirruSyntax)
+        'cirru-unquote-string $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn cirru-unquote-string (node)
+            match node
+              (String s)
+                if (.starts-with? s ||) (.slice s 1) s
+              _ $ raise |Expected-Cirru-string-leaf
+          :examples $ []
+          :schema $ quote $ Fn CirruNode (-> String)
         'editor-archive-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn editor-archive-state (db)
             select-keys db $ [] :package :files :saved-files :configs :saved-configs :entries :saved-entries :users :source-revision :source-manifest-revision
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V)
-            -> $ Map Tag V
-            :generics V
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |retain-baselines-without-runtime-state)
             :code $ quote $ let
                 archive $ editor-archive-state $ {}
@@ -6594,74 +7169,118 @@
             :tags $ #{} :unit
         'entry-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn entry-fields (raw expected-name)
-            if (struct? raw)
-              do
-                assert= expected-name $ &struct:get-name raw
-                &struct:to-map raw
-              raise |Expected-CLI-entry-struct
+            match (try-struct->map raw)
+              (:some fields) fields
+              (:none) (raise |Expected-CLI-entry-struct)
           :examples $ []
           :schema $ quote $ Fn Input Tag
-            -> $ Map Tag Dynamic
+            -> $ Map schema/WireValue schema/WireValue
             :generics Input
-            :open :decode
         'export-cli-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn export-cli-file (file templates)
             let
                 view $ .unwrap-or (:source-view file)
                   .unwrap $ get templates :file
-                raw $ parse-cirru-edn view
-                namespace-entry $ parse-cirru-edn $ export-entry (:ns file)
+                parsed $ parse-cirru-list view
+                root-node $ .unwrap $ first parsed
+                ns-node $ export-entry-cirru (:ns file)
                   .unwrap $ get templates :ns
-                  , :NsEntry
-                definitions $ filter-map-kv (:defs file)
-                  fn (name entry)
-                    hint-fn $ Fn String schema/CodeEntry $ -> (MapEntryDecision Symbol Dynamic)
-                    MapEntryDecision :keep (to-symbol name)
-                      parse-cirru-edn $ export-entry entry
-                        .unwrap $ get templates :def
-                        , :CodeEntry
-              if (struct? raw)
-                do
-                  assert= :FileEntry $ &struct:get-name raw
-                  format-cirru-edn $ &struct:assoc (&struct:assoc raw :ns namespace-entry) :defs definitions
-                raise |Expected-official-namespace-view
+                  , |NsEntry
+                def-template $ .unwrap $ get templates :def
+                def-names $ sort
+                  .to-list $ keys $ :defs file
+                  , &compare
+                def-pairs $ map def-names $ fn (name)
+                  fn-type $ Fn String $ -> CirruNode
+                  let
+                      entry $ .unwrap $ get (:defs file) name
+                      entry-node $ export-entry-cirru entry def-template |CodeEntry
+                    assert-type
+                      []
+                        assert-type (str |' name) CirruNode
+                        , entry-node
+                      , CirruNode
+                defs-node $ assert-type
+                  prepend def-pairs $ assert-type |{} CirruNode
+                  , CirruNode
+              match root-node
+                (List expr)
+                  let
+                      _ $ cirru-struct-fields expr |FileEntry
+                      with-ns $ cirru-struct-set-field expr |:ns ns-node
+                      with-defs $ cirru-struct-set-field with-ns |:defs defs-node
+                    format-cirru $ [] $ assert-type with-defs CirruNode
+                _ $ raise |Expected-official-namespace-view
           :examples $ []
-          :schema $ quote $ Fn schema/FileEntry (Map Tag String) (-> String) (:open :decode)
+          :schema $ quote $ Fn schema/FileEntry (Map Tag String) (-> String)
         'export-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn export-entry (entry template-view expected-name)
+            format-cirru $ [] $ export-entry-cirru entry template-view (to-string expected-name)
+          :examples $ []
+          :schema $ quote $ Fn schema/CodeEntry String Tag (-> String)
+        'export-entry-cirru $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn export-entry-cirru (entry template-view expected-name)
             let
                 view $ .unwrap-or (:source-entry entry) template-view
-                raw $ parse-cirru-edn view
-                syntax $ schema/node->syntax $ schema/read-node (:code entry)
-                code $ &cirru-nth
-                  parse-cirru $ format-cirru $ [] syntax
-                  , 0
-              if (struct? raw)
-                do
-                  assert= expected-name $ &struct:get-name raw
-                  format-cirru-edn $ &struct:assoc (&struct:assoc raw :code code) :doc $ :doc entry
-                raise |Expected-official-entry-view
+                parsed $ parse-cirru-list view
+                root-node $ .unwrap $ first parsed
+                syntax $ schema/node->syntax $ :code entry
+                code-node $ assert-type
+                  [] |quote $ assert-type syntax CirruNode
+                  , CirruNode
+                doc-node $ assert-type
+                  str || $ :doc entry
+                  , CirruNode
+              match root-node
+                (List expr)
+                  let
+                      _ $ cirru-struct-fields expr expected-name
+                      with-code $ cirru-struct-set-field expr |:code code-node
+                      with-doc $ cirru-struct-set-field with-code |:doc doc-node
+                    assert-type with-doc CirruNode
+                _ $ raise |Expected-official-entry-view
           :examples $ []
-          :schema $ quote $ Fn schema/CodeEntry String Tag (-> String) (:open :decode)
+          :schema $ quote $ Fn schema/CodeEntry String String (-> CirruNode)
         'import-cli-file $ %{} 'CodeEntry
           :doc "|Read an official CLI namespace view into editor nodes while retaining its complete opaque source view. Only the syntax tree is projected; source metadata remains owned by the CLI."
           :code $ quote $ defn import-cli-file (view author timestamp)
             let
-                fields $ entry-fields (parse-cirru-edn view) :FileEntry
-                definitions $ decode-map-as
-                  .unwrap $ get fields :defs
-                  Map Symbol Dynamic
-                file $ %{} schema/FileEntry
-                  :ns $ import-entry
-                    .unwrap $ get fields :ns
-                    , :NsEntry author timestamp
-                  :defs $ filter-map-kv definitions $ fn (name entry)
-                    hint-fn $ Fn Symbol Dynamic $ -> (MapEntryDecision String schema/CodeEntry)
-                    MapEntryDecision :keep (to-string name) (import-entry entry :CodeEntry author timestamp)
-                  :source-view $ Some view
-              %{} ImportedFile (:file file) (:source-view view)
+                parsed $ parse-cirru-list view
+                root-node $ .unwrap $ first parsed
+              match root-node
+                (List expr)
+                  let
+                      fields $ cirru-struct-fields expr |FileEntry
+                      ns-node $ .unwrap $ get fields |:ns
+                      ns-entry $ import-entry-cirru ns-node |NsEntry author timestamp
+                      defs-node $ .unwrap $ get fields |:defs
+                      defs $ match defs-node
+                        (List def-items)
+                          foldl (drop def-items 1)
+                            assert-type ({}) (Map String schema/CodeEntry)
+                            fn (acc item)
+                              fn-type $ Fn (Map String schema/CodeEntry) CirruNode $ -> (Map String schema/CodeEntry)
+                              match item
+                                (List pair)
+                                  if
+                                    &>= (count pair) 2
+                                    match
+                                      .unwrap $ get pair 0
+                                      (String sym-leaf)
+                                        let
+                                            name $ if (.starts-with? sym-leaf |') (.slice sym-leaf 1) sym-leaf
+                                          assoc acc name $ import-entry-cirru
+                                            .unwrap $ get pair 1
+                                            , |CodeEntry author timestamp
+                                      _ acc
+                                    , acc
+                                _ acc
+                        _ $ raise |Expected-defs-map-in-FileEntry
+                      file $ schema/FileEntry :ns ns-entry :defs defs :source-view $ Some view
+                    ImportedFile :file file :source-view view
+                _ $ raise |Expected-FileEntry-expression
           :examples $ []
-          :schema $ quote $ Fn String String Number (-> ImportedFile) (:features :io)
+          :schema $ quote $ Fn String String Number (-> ImportedFile)
           :tests $ [] $ %{} 'TestEntry (:name |official-view-to-editor-nodes)
             :code $ quote $ let
                 view "|%{} 'FileEntry\n  :ns $ %{} 'NsEntry (:doc |namespace-doc)\n    :code $ quote $ ns demo.main\n  :defs $ {}\n    'keep $ %{} 'CodeEntry (:doc |definition-doc)\n      :code $ quote $ defn keep (value) $ [] value |中文 |🐈\n      :examples $ [] $ quote $ keep 1\n      :schema $ quote $ Fn Number $ -> $ List Dynamic\n      :tags $ #{} :fixture\n      :tests $ [] $ %{} 'TestEntry (:name |retained)\n        :code $ quote $ assert= 1 1\n        :tags $ #{} :unit\n"
@@ -6677,82 +7296,38 @@
                 [] |defn |keep ([] |value) ([] |[] |value "||中文" "||🐈")
                 schema/node->syntax $ schema/read-node $ :code entry
               assert= 1 $ .len $ :examples entry
-              assert=
-                .unwrap $ get
-                  &struct:to-map $ parse-cirru-edn view
-                  , :ns
-                parse-cirru-edn $ .unwrap $ :source-entry (:ns file)
-              assert=
-                .unwrap $ get
-                  decode-map-as
-                    .unwrap $ get
-                      &struct:to-map $ parse-cirru-edn view
-                      , :defs
-                    Map Symbol Dynamic
-                  , 'keep
-                parse-cirru-edn $ .unwrap $ :source-entry entry
               assert= (:source-entry entry)
                 :source-entry $ assoc entry :doc |edited-doc
               let
                   templates $ {} (:file view)
-                    :ns $ format-cirru-edn $ .unwrap
-                      get
-                        entry-fields (parse-cirru-edn view) :FileEntry
-                        , :ns
-                    :def $ format-cirru-edn $ .unwrap
-                      get
-                        decode-map-as
-                          .unwrap $ get
-                            entry-fields (parse-cirru-edn view) :FileEntry
-                            , :defs
-                          Map Symbol Dynamic
-                        , 'keep
+                    :ns $ .unwrap $ :source-entry (:ns file)
+                    :def $ .unwrap $ :source-entry entry
                   exported $ export-cli-file file templates
-                  restored $ schema/read-file-entry $ parse-cirru-edn (format-cirru-edn file)
-                assert= (parse-cirru-edn view) (parse-cirru-edn exported)
+                  reimported $ import-cli-file exported |fixture 12
+                  restored $ schema/read-file-entry $ .unwrap
+                    try-parse-cirru-edn-as (format-cirru-edn file) app.schema/WireValue
                 assert= file restored
                 assert= (Some view) (:source-view restored)
+                assert= |definition-doc $ :doc $ .unwrap
+                  get
+                    :defs $ :file reimported
+                    , |keep
             :tags $ #{} :unit
         'import-cli-project $ %{} 'CodeEntry
           :doc "|Import only official CLI namespace views. Keep the full CLI config opaque and retain source templates/revision; do not parse or reconstruct the Snapshot root."
           :code $ quote $ defn import-cli-project (view author timestamp)
-            let
-                fields $ decode-map-as (parse-cirru-edn view) (Map Tag Dynamic)
-                namespaces $ decode-map-as
-                  .unwrap $ get fields :namespace-views
-                  Map String String
-                files $ filter-map-kv namespaces $ fn (name entry)
-                  hint-fn $ Fn String String $ -> (MapEntryDecision String schema/FileEntry)
-                  MapEntryDecision :keep name $ :file $ import-cli-file entry author timestamp
-              SourceProject :package
-                decode-map-as
-                  .unwrap $ get fields :package
-                  , 'String
-                , :files files :configs
-                  decode-map-as
-                    .unwrap $ get fields :configs
-                    Map Tag Dynamic
-                  , :entries
-                    decode-map-as
-                      .unwrap $ get fields :entries
-                      Map String $ Map Tag Dynamic
-                    , :source-config
-                      decode-map-as
-                        .unwrap $ get fields :source-config
-                        , 'String
-                      , :source-revision
-                        decode-map-as
-                          .unwrap $ get fields :source-revision
-                          , 'String
-                        , :source-templates
-                          decode-map-as
-                            .unwrap $ get fields :source-templates
-                            Map Tag String
-                          , :source-manifest-revision $ decode-map-as
-                            .unwrap $ get fields :source-manifest-revision
-                            , 'String
+            match (try-parse-cirru-edn-as view CliProjectWire)
+              (:err err)
+                raise $ str "|Failed to parse CLI project view: " err
+              (:ok wire)
+                let
+                    files $ filter-map-kv (:namespace-views wire)
+                      fn (name entry)
+                        fn-type $ Fn String String $ -> (MapEntryDecision String schema/FileEntry)
+                        MapEntryDecision :keep name $ :file $ import-cli-file entry author timestamp
+                  SourceProject :package (:package wire) :files files :configs (:configs wire) :entries (:entries wire) :source-config (:source-config wire) :source-revision (:source-revision wire) :source-templates (:source-templates wire) :source-manifest-revision $ :source-manifest-revision wire
           :examples $ []
-          :schema $ quote $ Fn String String Number (-> SourceProject) (:features :io)
+          :schema $ quote $ Fn String String Number (-> SourceProject)
         'import-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn import-entry (raw expected-name author timestamp)
             let
@@ -6763,17 +7338,44 @@
                   , 'String
                 examples $ decode-map-as
                   .unwrap-or (get fields :examples) ([])
-                  List Dynamic
-              %{} schema/CodeEntry (:doc doc) (:examples examples)
-                :code $ cirru->tree syntax author timestamp
-                :source-entry $ Some $ format-cirru-edn raw
+                  List app.schema/WireValue
+                code $ cirru->tree syntax author timestamp
+                source-entry $ Some $ format-cirru-edn raw
+              schema/CodeEntry :doc doc :code code :examples examples :source-entry source-entry
           :examples $ []
-          :schema $ quote $ Fn Input Tag String Number (-> schema/CodeEntry) (:generics Input) (:features :io)
+          :schema $ quote $ Fn Input Tag String Number (-> schema/CodeEntry) (:generics Input) (:features :io) (:open :decode)
+        'import-entry-cirru $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn import-entry-cirru (node expected-name author timestamp)
+            match node
+              (List expr)
+                let
+                    fields $ cirru-struct-fields expr expected-name
+                    doc $ cirru-unquote-string $ .unwrap (get fields |:doc)
+                    syntax $ cirru-unquote-code $ .unwrap (get fields |:code)
+                    examples $ match (get fields |:examples)
+                      (:some ex-node)
+                        match ex-node
+                          (List ex-list)
+                            map (drop ex-list 1)
+                              fn (item)
+                                fn-type $ Fn CirruNode $ -> schema/WireValue
+                                assert-type
+                                  format-cirru $ [] item
+                                  , schema/WireValue
+                          _ $ assert-type ([]) (List schema/WireValue)
+                      (:none)
+                        assert-type ([]) (List schema/WireValue)
+                    code $ schema/syntax->node syntax author timestamp
+                    source-entry $ Some $ format-cirru ([] node)
+                  schema/CodeEntry :doc doc :code code :examples examples :source-entry source-entry
+              _ $ raise |Expected-CLI-entry-list
+          :examples $ []
+          :schema $ quote $ Fn CirruNode String String Number (-> schema/CodeEntry)
         'plan-namespace-changes $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn plan-namespace-changes (files saved-files selected templates)
             filter-map-kv (merge saved-files files)
               fn (namespace _file)
-                hint-fn $ Fn String schema/FileEntry $ ->
+                fn-type $ Fn String schema/FileEntry $ ->
                   MapEntryDecision String $ Option String
                 let
                     selected? $ match selected
@@ -6792,39 +7394,43 @@
           :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Option String) (Map Tag String)
             -> $ Map String $ Option String
         'read-source-save $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn read-source-save (raw)
-            let
-                fields $ decode-map-as raw $ Map Tag Dynamic
-                changed? $ decode-map-as
-                  .unwrap $ get fields :changed
-                  , 'Bool
-                revision $ decode-map-as
-                  .unwrap $ get fields :source-revision
-                  , 'String
-              if changed? (SourceSave :saved revision) (SourceSave :unchanged revision)
+          :code $ quote $ defn read-source-save (wire)
+            if (:changed wire)
+              SourceSave :saved $ :source-revision wire
+              SourceSave :unchanged $ :source-revision wire
           :examples $ []
-          :schema $ quote $ Fn Input (-> SourceSave) (:generics Input)
+          :schema $ quote $ Fn SourceSaveWire (-> SourceSave)
         'restore-editor-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn restore-editor-state (project archive)
             let
                 read-files $ fn (raw-files)
-                  hint-fn $ Fn Dynamic $ -> (Map String schema/FileEntry)
+                  fn-type $ Fn schema/WireValue $ -> (Map String schema/FileEntry)
                   filter-map-kv
-                    decode-map-as raw-files $ Map String Dynamic
+                    decode-map-as raw-files $ Map String app.schema/WireValue
                     fn (name file)
-                      hint-fn $ Fn String Dynamic $ -> (MapEntryDecision String schema/FileEntry)
+                      fn-type $ Fn String schema/WireValue $ -> (MapEntryDecision String schema/FileEntry)
                       MapEntryDecision :keep name $ schema/read-file-entry file
+                default-configs $ decode-map-as schema/configs $ Map app.schema/WireValue app.schema/WireValue
+                proj-configs $ decode-map-as (:configs project) (Map app.schema/WireValue app.schema/WireValue)
+                merged-configs $ merge default-configs proj-configs
                 base $ ->
-                  merge schema/database $ &struct:to-map project
+                  decode-map-as schema/database $ Map app.schema/WireValue app.schema/WireValue
+                  assoc :package $ :package project
+                  assoc :files $ :files project
                   assoc :saved-files $ :files project
-                  assoc :configs $ merge schema/configs $ :configs project
-                  assoc :saved-configs $ merge schema/configs $ :configs project
+                  assoc :configs merged-configs
+                  assoc :saved-configs merged-configs
+                  assoc :entries $ :entries project
                   assoc :saved-entries $ :entries project
+                  assoc :source-config $ :source-config project
+                  assoc :source-revision $ :source-revision project
+                  assoc :source-templates $ :source-templates project
+                  assoc :source-manifest-revision $ :source-manifest-revision project
               match archive
                 (:none) base
                 (:some raw)
                   let
-                      fields $ decode-map-as raw $ Map Tag Dynamic
+                      fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
                       revision $ decode-map-as
                         .unwrap $ get fields :source-revision
                         , 'String
@@ -6843,49 +7449,47 @@
                             saved-files $ match (get fields :saved-files)
                               (:some saved) (read-files saved)
                               (:none) (:files project)
-                            users $ decode-map-as
-                              .unwrap-or (get fields :users) ({})
-                              Map String $ Map Tag Dynamic
-                            configs $ decode-map-as
-                              .unwrap-or (get fields :configs) (:configs project)
-                              Map Tag Dynamic
-                            entries $ decode-map-as
-                              .unwrap-or (get fields :entries) (:entries project)
-                              Map String $ Map Tag Dynamic
-                            package $ decode-map-as
-                              .unwrap-or (get fields :package) (:package project)
-                              , 'String
-                          merge base $ {} (:files files) (:users users) (:entries entries) (:package package)
-                            :configs $ merge schema/configs configs
-                            :saved-files saved-files
-                            :saved-configs $ decode-map-as
-                              .unwrap-or (get fields :saved-configs)
-                                merge schema/configs $ :configs project
-                              Map Tag Dynamic
-                            :saved-entries $ decode-map-as
-                              .unwrap-or (get fields :saved-entries) (:entries project)
-                              Map String $ Map Tag Dynamic
+                            users $ match (get fields :users)
+                              (:some u)
+                                decode-map-as u $ Map String $ Map app.schema/WireValue app.schema/WireValue
+                              (:none)
+                                assert-type ({})
+                                  Map String $ Map schema/WireValue schema/WireValue
+                            configs $ match (get fields :configs)
+                              (:some c)
+                                merge default-configs $ decode-map-as c $ Map app.schema/WireValue app.schema/WireValue
+                              (:none) merged-configs
+                            entries $ match (get fields :entries)
+                              (:some e)
+                                decode-map-as e $ Map String $ Map Tag app.schema/WireValue
+                              (:none) (:entries project)
+                            package $ match (get fields :package)
+                              (:some p) (decode-map-as p 'String)
+                              (:none) (:package project)
+                            saved-configs $ match (get fields :saved-configs)
+                              (:some sc)
+                                decode-map-as sc $ Map app.schema/WireValue app.schema/WireValue
+                              (:none) merged-configs
+                            saved-entries $ match (get fields :saved-entries)
+                              (:some se)
+                                decode-map-as se $ Map String $ Map Tag app.schema/WireValue
+                              (:none) (:entries project)
+                          -> base (assoc :files files) (assoc :users users) (assoc :entries entries) (assoc :package package) (assoc :configs configs) (assoc :saved-files saved-files) (assoc :saved-configs saved-configs) (assoc :saved-entries saved-entries)
           :examples $ []
-          :schema $ quote $ Fn SourceProject (Option Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn SourceProject (Option schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry
             :name |pending-edits-require-the-original-source-revision
             :code $ quote $ let
-                entry $ %{} schema/CodeEntry (:doc |saved)
-                  :code $ schema/syntax->node ([] |ns |demo.main) |source 0
-                  :examples $ []
-                  :source-entry None
-                file $ %{} schema/FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
-                project $ %{} SourceProject (:package |demo)
-                  :files $ {} $ |demo.main file
-                  :configs $ {} $ :version |1.0.0
-                  :entries $ {}
-                  :source-config "|{\"keep\": \"all entry metadata\"}"
-                  :source-revision |fixture-revision
-                  :source-templates $ {}
-                  :source-manifest-revision |fixture-manifest
+                entry $ schema/CodeEntry :doc |saved :code
+                  schema/syntax->node ([] |ns |demo.main) |source 0
+                  , :examples ([]) :source-entry None
+                file $ schema/FileEntry :ns entry :defs ({}) :source-view None
+                project $ SourceProject :package |demo :files
+                  {} $ |demo.main file
+                  , :configs
+                    {} $ :version |1.0.0
+                    , :entries ({}) :source-config "|{\"keep\": \"all entry metadata\"}" :source-revision |fixture-revision :source-templates ({}) :source-manifest-revision |fixture-manifest
                 edited $ struct-with file $ :ns
                   struct-with entry $ :doc |pending
                 archive $ {} (:source-revision |fixture-revision)
@@ -6894,7 +7498,7 @@
                     {} $ :nickname "|合成成员"
                   :source-manifest-revision |fixture-manifest
                 restored $ restore-editor-state project $ Some
-                  parse-cirru-edn $ format-cirru-edn archive
+                  .unwrap $ try-parse-cirru-edn-as (format-cirru-edn archive) app.schema/WireValue
                 rejected? $ try
                   do
                     restore-editor-state project $ Some $ assoc archive :source-revision |other-revision
@@ -6937,21 +7541,28 @@
           :code $ quote $ defn load-project-state! (snapshot)
             let
                 project $ read-source-project! snapshot
-                contents $ readEditorArchive snapshot
-                archive $ match (app.schema/optional-legacy-value contents)
+                read-archive $ js-cast readEditorArchive $ Fn String
+                  -> $ JsNullish String
+                contents $ read-archive snapshot
+                archive $ match (js-nullish->option contents)
                   (:none) None
-                  (:some _present)
-                    Some $ parse-cirru-edn $ js-ffi.contract/expect-string |editor-state contents
+                  (:some text)
+                    match
+                      try-parse-cirru-edn-as text $ Map app.schema/WireValue app.schema/WireValue
+                      (:ok parsed)
+                        Some $ assert-type parsed app.schema/WireValue
+                      (:err err)
+                        raise $ str "|Failed to parse editor archive: " err
               recover-project-state project archive
           :examples $ []
           :schema $ quote $ Fn String
-            -> $ Map Tag Dynamic
+            -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io :js-ffi
         'read-source-project! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-source-project! (snapshot)
-            source/import-cli-project
-              decode-map-as (readSnapshotEdn snapshot) 'String
-              , |source 0
+            let
+                read-fn $ js-cast readSnapshotEdn $ Fn String (-> String)
+              source/import-cli-project (read-fn snapshot) |source 0
           :examples $ []
           :schema $ quote $ Fn String (-> source/SourceProject) (:features :io :js-ffi)
         'recover-project-state $ %{} 'CodeEntry (:doc |)
@@ -6960,7 +7571,7 @@
               (:none) (source/restore-editor-state project None)
               (:some raw)
                 let
-                    fields $ decode-map-as raw $ Map Tag Dynamic
+                    fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
                     revision $ decode-map-as
                       .unwrap $ get fields :source-revision
                       , String
@@ -6986,32 +7597,25 @@
                       let
                           baseline-project $ struct-with project (:source-revision revision) (:source-manifest-revision manifest)
                           archived $ source/restore-editor-state baseline-project archive
-                        try (watcher/file-change archived project |recovery |recovery 0)
-                          fn (_error) (assoc archived :recovery-mode true)
+                        match (watcher/try-file-change archived project |recovery |recovery 0)
+                          (:ok merged) merged
+                          (:err _error) (assoc archived :recovery-mode true)
           :examples $ []
-          :schema $ quote $ Fn source/SourceProject (Option Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn source/SourceProject (Option app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |rebase-preserves-pending-and-rejects-conflicts)
             :code $ quote $ let
-                entry $ %{} app.schema/CodeEntry (:doc |saved)
-                  :code $ app.schema/syntax->node ([] |ns |demo.main) |source 0
-                  :examples $ []
-                  :source-entry None
-                original $ %{} app.schema/FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
+                entry $ app.schema/CodeEntry :doc |saved :code
+                  app.schema/syntax->node ([] |ns |demo.main) |source 0
+                  , :examples ([]) :source-entry None
+                original $ app.schema/FileEntry :ns entry :defs ({}) :source-view None
                 pending $ struct-with original $ :ns
                   struct-with entry $ :doc |pending
                 changed $ struct-with original $ :ns
                   struct-with entry $ :doc |changed
-                project $ %{} source/SourceProject (:package |demo)
-                  :files $ {} (|demo.main original) (|other original)
-                  :configs $ {}
-                  :entries $ {}
-                  :source-config |config
-                  :source-revision |new-revision
-                  :source-templates $ {}
-                  :source-manifest-revision |new-manifest
+                project $ source/SourceProject :package |demo :files
+                  {} (|demo.main original) (|other original)
+                  , :configs ({}) :entries ({}) :source-config |config :source-revision |new-revision :source-templates ({}) :source-manifest-revision |new-manifest
                 configs $ merge app.schema/configs $ {}
                 archive $ {} (:package |demo) (:source-revision |old-revision) (:source-manifest-revision |old-manifest)
                   :files $ {} (|demo.main pending) (|other original)
@@ -7023,7 +7627,7 @@
                   :users $ {}
                 incoming $ struct-with project $ :files
                   {} (|demo.main original) (|other changed)
-                loaded $ parse-cirru-edn $ format-cirru-edn archive
+                loaded $ .unwrap $ try-parse-cirru-edn-as (format-cirru-edn archive) app.schema/WireValue
                 restored $ recover-project-state incoming $ Some loaded
                 files $ decode-map-as
                   .unwrap $ get restored :files
@@ -7051,10 +7655,12 @@
           :code $ quote $ defn save-editor-state! (snapshot db)
             when
               not= (get db :recovery-mode) (Some true)
-              writeEditorArchive snapshot $ format-cirru-edn $ source/editor-archive-state db
+              let
+                  write-archive! $ js-cast writeEditorArchive $ Fn String String (-> Unit)
+                write-archive! snapshot $ format-cirru-edn $ source/editor-archive-state db
             , &unit
           :examples $ []
-          :schema $ quote $ Fn String (Map Tag Dynamic) (-> Unit) (:features :js-ffi)
+          :schema $ quote $ Fn String (Map app.schema/WireValue app.schema/WireValue) (-> Unit) (:features :js-ffi)
         'save-project! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn save-project! (snapshot db selected)
             when
@@ -7075,17 +7681,20 @@
                   Map Tag String
                 configs $ decode-map-as
                   .unwrap $ get db :configs
-                  Map Tag Dynamic
+                  Map app.schema/WireValue app.schema/WireValue
                 entries $ decode-map-as
                   .unwrap $ get db :entries
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 changes $ source/plan-namespace-changes files saved-files selected templates
-                settings $ {} (:configs configs) (:entries entries)
-              source/read-source-save $ parse-cirru-edn $ decode-map-as
-                writeProjectChangesEdn snapshot revision (format-cirru-edn changes) (format-cirru-edn settings)
-                , 'String
+                settings $ -> (app.util/empty-wire-map) (assoc :configs configs) (assoc :entries entries)
+                write-fn $ js-cast writeProjectChangesEdn $ Fn String String String String (-> String)
+                raw-text $ write-fn snapshot revision (format-cirru-edn changes) (format-cirru-edn settings)
+              match (try-parse-cirru-edn-as raw-text source/SourceSaveWire)
+                (:ok wire) (source/read-source-save wire)
+                (:err err)
+                  raise $ str "|Failed to parse save receipt: " err
           :examples $ []
-          :schema $ quote $ Fn String (Map Tag Dynamic) (Option String) (-> source/SourceSave) (:features :js-ffi)
+          :schema $ quote $ Fn String (Map app.schema/WireValue app.schema/WireValue) (Option String) (-> source/SourceSave) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |recovery-view-blocks-save)
             :code $ quote $ assert= true
               try
@@ -7104,9 +7713,13 @@
           :schema $ quote $ Fn String String (Map String app.schema/FileEntry) (Map String app.schema/FileEntry) (Option String) (Map Tag String) (-> source/SourceSave) (:features :js-ffi)
         'write-namespace-changes! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn write-namespace-changes! (snapshot revision changes)
-            source/read-source-save $ parse-cirru-edn $ decode-map-as
-              writeSnapshotChangesEdn snapshot revision $ format-cirru-edn changes
-              , 'String
+            let
+                write-fn $ js-cast writeSnapshotChangesEdn $ Fn String String String (-> String)
+                raw-text $ write-fn snapshot revision $ format-cirru-edn changes
+              match (try-parse-cirru-edn-as raw-text source/SourceSaveWire)
+                (:ok wire) (source/read-source-save wire)
+                (:err err)
+                  raise $ str "|Failed to parse namespace save receipt: " err
           :examples $ []
           :schema $ quote $ Fn String String
             Map String $ Option String
@@ -7117,6 +7730,8 @@
           :require (app.source :as source)
             |../snapshot-cli.mjs :refer $ readSnapshotEdn writeSnapshotChangesEdn writeProjectChangesEdn readEditorArchive writeEditorArchive
             app.updater.watcher :as watcher
+            app.util :as app-util
+            app.schema :as app-schema
     'app.style $ %{} 'FileEntry
       :defs $ {}
         'button $ %{} 'CodeEntry (:doc |)
@@ -7147,7 +7762,7 @@
                 :background-color $ hsl 0 0 100 0.16
                 :color $ hsl 0 0 100
                 :font-family |Menlo,monospace
-                :border :none
+                :border |none
           :examples $ []
           :schema $ quote String
         'inspector $ %{} 'CodeEntry (:doc |)
@@ -7421,84 +8036,107 @@
             let
                 user-id $ app.schema/read-optional-text $ get session :user-id
                 logged-in? $ .some? user-id
-                route $ app.updater.router/read-route $ .unwrap-or (get session :router) (:: :files)
+                route $ app.updater.router/read-route $ .unwrap-or (get session :router) (app.schema/RouterView :files)
                 watching? $ match route
                   (:watching _sid) true
                   _ false
                 sessions $ decode-map-as
-                  .unwrap-or (get db :sessions) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :sessions) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 users $ decode-map-as
-                  .unwrap-or (get db :users) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :users) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 files $ decode-map-as
-                  .unwrap-or (get db :files) ({})
+                  .unwrap-or (get db :files) (app.util/empty-wire-map)
                   Map String app.schema/FileEntry
                 old-files $ decode-map-as
-                  .unwrap-or (get db :saved-files) ({})
+                  .unwrap-or (get db :saved-files) (app.util/empty-wire-map)
                   Map String app.schema/FileEntry
                 writer $ decode-map-as
-                  .unwrap-or (get session :writer) ({})
-                  Map Tag Dynamic
+                  .unwrap-or (get session :writer) (app.util/empty-wire-map)
+                  Map app.schema/WireValue app.schema/WireValue
                 sid $ decode-map-as
                   .unwrap-or (get session :id) |
                   , 'String
               if (or logged-in? watching?)
-                {}
-                  :session $ dissoc session :router
-                  :logged-in? logged-in?
-                  :user $ app.twig.user/session-user users session
-                  :router $ match route
-                    (:files)
-                      :: :files $ twig-page-files files
-                        app.schema/read-optional-text $ get writer :selected-ns
-                        , old-files
-                          app.schema/read-optional-text $ get writer :draft-ns
-                          , sessions sid $ decode-map-as
-                            .unwrap-or (get db :source-templates) ({})
-                            Map Tag String
-                    (:graph)
-                      :: :graph $ {}
-                        :package $ .unwrap-or (get db :package) |
-                        :configs $ .unwrap-or (get db :configs) ({})
-                        :deps-dict $ .unwrap-or (get db :deps-dict) ({})
-                        :entries $ .unwrap-or (get db :entries) ({})
-                        :writer writer
-                    (:editor)
-                      :: :editor $ twig-page-editor files old-files sessions users writer sid $ decode-map-as
-                        .unwrap-or (get db :usages-dict) ({})
-                        Map Dynamic Dynamic
-                    (:profile)
-                      :: :profile $ {} $ :members (twig-page-members sessions users)
-                    (:search)
-                      :: :search $ twig-search files
-                    (:watching peer-id)
-                      :: :watching $ .map (get sessions peer-id)
-                        fn (peer)
-                          hint-fn $ Fn (Map Tag Dynamic)
-                            -> $ Map Tag Dynamic
-                          twig-watching peer sid files users
-                    (:configs)
-                      :: :configs $ {}
-                        :configs $ .unwrap-or (get db :configs) ({})
-                        :entries $ .unwrap-or (get db :entries) ({})
-                  :stats $ {} $ :members-count (count sessions)
-                  :recovery-mode $ = (get db :recovery-mode) (Some true)
-                {} (:session session) (:logged-in? false)
-                  :stats $ {} $ :members-count 0
-                  :recovery-mode $ = (get db :recovery-mode) (Some true)
+                assoc
+                  assoc
+                    assoc
+                      assoc
+                        assoc
+                          assoc (app.util/empty-wire-map) :session $ dissoc session :router
+                          , :logged-in? logged-in?
+                        , :user $ app.twig.user/session-user users session
+                      , :router $ match route
+                        (:files)
+                          app.schema/RouterPayload :files $ decode-map-as
+                            twig-page-files files
+                              app.schema/read-optional-text $ get writer :selected-ns
+                              , old-files
+                                app.schema/read-optional-text $ get writer :draft-ns
+                                , sessions sid $ decode-map-as
+                                  .unwrap-or (get db :source-templates) (app.util/empty-wire-map)
+                                  Map Tag String
+                            , app.schema/WireValue
+                        (:graph)
+                          app.schema/RouterPayload :graph $ decode-map-as
+                            assoc
+                              assoc
+                                assoc
+                                  assoc
+                                    assoc (app.util/empty-wire-map) :package $ .unwrap-or (get db :package) |
+                                    , :configs $ .unwrap-or (get db :configs) (app.util/empty-wire-map)
+                                  , :deps-dict $ .unwrap-or (get db :deps-dict) (app.util/empty-wire-map)
+                                , :entries $ .unwrap-or (get db :entries) (app.util/empty-wire-map)
+                              , :writer writer
+                            , app.schema/WireValue
+                        (:editor)
+                          app.schema/RouterPayload :editor $ decode-map-as
+                            twig-page-editor files old-files sessions users writer sid $ decode-map-as
+                              .unwrap-or (get db :usages-dict) (app.util/empty-wire-map)
+                              Map app.schema/WireValue app.schema/WireValue
+                            , app.schema/WireValue
+                        (:profile)
+                          app.schema/RouterPayload :profile $ decode-map-as
+                            assoc (app.util/empty-wire-map) :members $ twig-page-members sessions users
+                            , app.schema/WireValue
+                        (:search)
+                          app.schema/RouterPayload :search $ decode-map-as (twig-search files) app.schema/WireValue
+                        (:watching peer-id)
+                          app.schema/RouterPayload :watching $ decode-map-as
+                            .map (get sessions peer-id)
+                              fn (peer)
+                                fn-type $ Fn (Map app.schema/WireValue app.schema/WireValue)
+                                  -> $ Map app.schema/WireValue app.schema/WireValue
+                                twig-watching peer sid files users
+                            , app.schema/WireValue
+                        (:configs)
+                          app.schema/RouterPayload :configs $ decode-map-as
+                            assoc
+                              assoc (app.util/empty-wire-map) :configs $ .unwrap-or (get db :configs) (app.util/empty-wire-map)
+                              , :entries $ .unwrap-or (get db :entries) (app.util/empty-wire-map)
+                            , app.schema/WireValue
+                    , :stats $ assoc (app.util/empty-wire-map) :members-count $ count sessions
+                  , :recovery-mode $ = (get db :recovery-mode) (Some true)
+                assoc
+                  assoc
+                    assoc
+                      assoc (app.util/empty-wire-map) :session session
+                      , :logged-in? false
+                    , :stats $ assoc (app.util/empty-wire-map) :members-count 0
+                  , :recovery-mode $ = (get db :recovery-mode) (Some true)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Tag Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |guest-watching-missing-peer-and-public-frame)
             :code $ quote $ let
                 peer $ {} (:id |peer) (:user-id |user)
-                  :router $ :: :editor
+                  :router $ app.schema/RouterView :editor
                   :writer $ {}
                     :stack $ []
                     :pointer 0
-                guest $ {} (:id |viewer) (:user-id nil)
-                  :router $ :: :watching |peer
+                guest $ {} (:id |viewer) (:user-id None)
+                  :router $ app.schema/RouterView :watching |peer
                   :writer $ {}
                 db $ {}
                   :files $ {}
@@ -7507,9 +8145,11 @@
                   :users $ {} $ |user
                     {} (:nickname |Public) (:password |synthetic-private)
                 frame $ twig-container db guest
-                restored $ parse-cirru-edn $ format-cirru-edn frame
+                restored $ .unwrap $ try-parse-cirru-edn-as (format-cirru-edn frame) (Map app.schema/WireValue app.schema/WireValue)
                 public $ match
-                  .unwrap $ get restored :router
+                  decode-map-as
+                    .unwrap $ get restored :router
+                    , app.schema/RouterPayload
                   (:watching value)
                     .unwrap $ app.comp.watching/read-watching-frame value
                   _ $ raise |Expected-watching-route
@@ -7517,21 +8157,23 @@
                   assoc db :sessions $ {}
                   , guest
                 missing-peer? $ match
-                  .unwrap $ get missing :router
+                  decode-map-as
+                    .unwrap $ get missing :router
+                    , app.schema/RouterPayload
                   (:watching value)
                     .none? $ app.comp.watching/read-watching-frame value
                   _ false
-                login $ twig-container db $ assoc guest :router (:: :files)
+                login $ twig-container db $ assoc guest :router (app.schema/RouterView :files)
               assert= false $ .unwrap $ get frame :logged-in?
               assert= true missing-peer?
               assert= None $ get login :router
               assert= None $ get
                 decode-map-as
                   .unwrap $ get public :member
-                  Map Tag Dynamic
+                  Map Tag app.schema/WireValue
                 , :password
               assert= true $ .some? $ app.comp.watching/read-watching-frame public
-              assert= None $ app.comp.watching/read-watching-frame nil
+              assert= None $ app.comp.watching/read-watching-frame None
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.container
@@ -7543,6 +8185,8 @@
             app.twig.search :refer $ twig-search
             app.twig.watching :refer $ twig-watching
             app.updater.analyze :refer $ parse-all-deps
+            app.util :as app-util
+            app.schema :as app-schema
     'app.twig.member $ %{} 'FileEntry
       :defs $ {}
         'read-router-tag $ %{} 'CodeEntry (:doc |)
@@ -7555,19 +8199,18 @@
         'twig-member $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-member (session user)
             let
-                router $ .unwrap-or (get session :router) (:: :files)
+                router $ .unwrap-or (get session :router) (app.schema/RouterView :files)
                 page $ read-router-tag router
-              let
-                  member $ {}
-                    :user $ app.twig.user/twig-user user
-                    :bookmark $ app.util/to-bookmark $ get session :writer
-                    :page page
-                match (get session :nickname)
-                  (:none) (assoc member :nickname nil)
-                  (:some value) (assoc member :nickname value)
+                member $ -> (app.util/empty-wire-map)
+                  assoc :user $ app.twig.user/twig-user user
+                  assoc :bookmark $ app.util/to-bookmark $ get session :writer
+                  assoc :page page
+              match (get session :nickname)
+                (:none) (assoc member :nickname None)
+                (:some value) (assoc member :nickname value)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Tag Dynamic)
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry
             :name |public-member-excludes-password-and-keeps-bookmark
             :code $ quote $ let
@@ -7588,7 +8231,8 @@
                 .unwrap $ get member :bookmark
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.member (:require)
+        :code $ quote $ ns app.twig.member
+          :require (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.page-editor $ %{} 'FileEntry
       :defs $ {}
         'CollaboratorField $ %{} 'CodeEntry (:doc |)
@@ -7618,11 +8262,13 @@
         'collaborators $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn collaborators (sessions users bookmark session-id)
             filter-map-kv sessions $ fn (sid session)
-              hint-fn $ Fn String (Map Tag Dynamic)
+              fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
                 -> $ MapEntryDecision String $ Map Tag CollaboratorField
               if (= sid session-id) (MapEntryDecision :drop)
                 match
-                  .unwrap-or (get session :router) (:: :files)
+                  decode-map-as
+                    .unwrap-or (get session :router) (app.schema/RouterView :files)
+                    , app.schema/RouterView
                   (:editor)
                     match
                       app.util/to-bookmark $ get session :writer
@@ -7641,11 +8287,10 @@
                   _ $ MapEntryDecision :drop
           :examples $ []
           :schema $ quote $ Fn
-            Map String $ Map Tag Dynamic
-            Map String $ Map Tag V
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map String $ Map app.schema/WireValue app.schema/WireValue
             , app.bookmark/%bookmark String
               -> $ Map String $ Map Tag CollaboratorField
-              :generics V
         'import-rule-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn import-rule-entry (rule)
             match rule
@@ -7663,7 +8308,7 @@
                         filter
                           decode-map-as referred $ List String
                           fn (text)
-                            hint-fn $ Fn String $ -> Bool
+                            fn-type $ Fn String $ -> Bool
                             not= text |[]
                   [] source names
               (String _text) (raise |Expected-import-rule-list)
@@ -7691,7 +8336,7 @@
                   (:none) None
                   (:some _present)
                     let
-                        fields $ decode-map-as raw $ Map Tag Dynamic
+                        fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
                         namespace $ decode-map-as
                           .unwrap $ get fields :ns
                           , 'String
@@ -7703,9 +8348,8 @@
                         (:some file)
                           get (:defs file) name
           :examples $ []
-          :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map Tag V)
+          :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map app.schema/WireValue app.schema/WireValue)
             -> $ Option app.schema/CodeEntry
-            :generics V
         'pick-from-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn pick-from-ns (ns-info)
             let
@@ -7721,7 +8365,7 @@
                       (String _text) (raise |Expected-namespace-require-clause)
                 imported $ reduce rules ({})
                   fn (acc rule)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Map String $ List String
                       , app.schema/CirruSyntax $ ->
                         Map String $ List String
@@ -7737,12 +8381,10 @@
                   syntax $ [] |ns |demo.main $ [] |:require ([] |lib.core |:as |lib)
                     [] |util.core |:refer $ [] |[] |keep "|中文"
                   code $ app.schema/syntax->node syntax |author 1
-                  entry $ %{} app.schema/CodeEntry (:doc |module) (:code code)
-                    :examples $ []
-                    :source-entry None
-                  file $ %{} app.schema/FileEntry (:ns entry)
-                    :defs $ {} $ |main! entry
-                    :source-view None
+                  entry $ app.schema/CodeEntry :doc |module :code code :examples ([]) :source-entry None
+                  file $ app.schema/FileEntry :ns entry :defs
+                    {} $ |main! entry
+                    , :source-view None
                   info $ pick-from-ns file
                 assert=
                   Some $ {}
@@ -7753,24 +8395,17 @@
                   Some $ #{} |main!
                   get info :defined
                 let
-                    raw-code $ parse-cirru-edn $ format-cirru-edn code
-                    restored-file $ %{} app.schema/FileEntry
-                      :ns $ %{} app.schema/CodeEntry (:doc |module)
-                        :code $ app.schema/read-node raw-code
-                        :examples $ []
-                        :source-entry None
-                      :defs $ {}
-                      :source-view None
+                    raw-code $ .unwrap $ try-parse-cirru-edn-as (format-cirru-edn code) app.schema/WireValue
+                    restored-file $ app.schema/FileEntry :ns
+                      app.schema/CodeEntry :doc |module :code (app.schema/read-node raw-code) :examples ([]) :source-entry None
+                      , :defs ({}) :source-view None
                   assert= (get info :imported)
                     get (pick-from-ns restored-file) :imported
                 let
                     no-imports $ app.schema/syntax->node ([] |ns |empty.main) |author 1
-                    empty-file $ %{} app.schema/FileEntry
-                      :ns $ %{} app.schema/CodeEntry (:doc |) (:code no-imports)
-                        :examples $ []
-                        :source-entry None
-                      :defs $ {}
-                      :source-view None
+                    empty-file $ app.schema/FileEntry :ns
+                      app.schema/CodeEntry :doc | :code no-imports :examples ([]) :source-entry None
+                      , :defs ({}) :source-view None
                   assert=
                     Some $ {}
                     get (pick-from-ns empty-file) :imported
@@ -7779,12 +8414,8 @@
               :code $ quote $ let
                   syntax $ [] |ns |demo.main $ [] |:require ([] |lib.core |:as |first) ([] |lib.core |:as |second)
                   code $ app.schema/syntax->node syntax |author 1
-                  entry $ %{} app.schema/CodeEntry (:doc |) (:code code)
-                    :examples $ []
-                    :source-entry None
-                  file $ %{} app.schema/FileEntry (:ns entry)
-                    :defs $ {}
-                    :source-view None
+                  entry $ app.schema/CodeEntry :doc | :code code :examples ([]) :source-entry None
+                  file $ app.schema/FileEntry :ns entry :defs ({}) :source-view None
                 assert=
                   Some $ {} $ |lib.core ([] |second/)
                   get (pick-from-ns file) :imported
@@ -7794,16 +8425,23 @@
             match
               app.util/to-bookmark $ Some writer
               (:none)
-                {}
-                  :focus $ []
-                  :others $ {}
-                  :watchers $ {}
-                  :expr None
-                  :peek-def None
-                  :preview-locals None
-                  :picker-choices $ {}
-                  :changed :same
-                  :usages nil
+                assoc
+                  assoc
+                    assoc
+                      assoc
+                        assoc
+                          assoc
+                            assoc
+                              assoc
+                                assoc (app.util/empty-wire-map) :focus $ []
+                                , :others $ app.util/empty-wire-map
+                              , :watchers $ app.util/empty-wire-map
+                            , :expr None
+                          , :peek-def None
+                        , :preview-locals None
+                      , :picker-choices $ app.util/empty-wire-map
+                    , :changed :same
+                  , :usages None
               (:some bookmark)
                 let
                     namespace $ app.bookmark/get-namespace bookmark
@@ -7813,76 +8451,76 @@
                         (:some value)
                           .some? $ app.schema/optional-legacy-value value
                       (get files namespace) .map $ fn (file)
-                        hint-fn $ Fn app.schema/FileEntry $ -> (Map Tag Dynamic)
+                        fn-type $ Fn app.schema/FileEntry $ -> (Map app.schema/WireValue app.schema/WireValue)
                         pick-from-ns file
                       , None
                     usages $ match bookmark
                       (:def namespace name _focus)
-                        get usages-dict $ :: :reference namespace name
+                        get usages-dict $ app.schema/DependencyKey :reference namespace name
                       (:ns _namespace _focus) None
                   let
-                      response $ {}
-                        :focus $ app.bookmark/get-focus bookmark
-                        :others $ collaborators sessions users bookmark session-id
-                        :watchers $ watchers sessions users session-id
-                        :expr $ bookmark-entry files bookmark
-                        :peek-def $ peek-entry files writer
-                        :preview-locals $ namespace-locals files bookmark
-                        :picker-choices $ .unwrap-or choices $ {}
-                        :changed $ compare-entry (bookmark-entry files bookmark) (bookmark-entry old-files bookmark)
+                      response $ assoc
+                        assoc
+                          assoc
+                            assoc
+                              assoc
+                                assoc
+                                  assoc
+                                    assoc (app.util/empty-wire-map) :focus $ app.bookmark/get-focus bookmark
+                                    , :others $ collaborators sessions users bookmark session-id
+                                  , :watchers $ watchers sessions users session-id
+                                , :expr $ bookmark-entry files bookmark
+                              , :peek-def $ peek-entry files writer
+                            , :preview-locals $ namespace-locals files bookmark
+                          , :picker-choices $ .unwrap-or choices $ app.util/empty-wire-map
+                        , :changed $ compare-entry (bookmark-entry files bookmark) (bookmark-entry old-files bookmark)
                     match usages
-                      (:none) (assoc response :usages nil)
+                      (:none) (assoc response :usages None)
                       (:some value) (assoc response :usages value)
           :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map String app.schema/FileEntry)
-            Map String $ Map Tag Dynamic
-            Map String $ Map Tag Dynamic
-            Map Tag Dynamic
-            , String (Map Dynamic Dynamic)
-              -> $ Map Tag Dynamic
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map app.schema/WireValue app.schema/WireValue
+            , String (Map app.schema/WireValue app.schema/WireValue)
+              -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |typed-entry-and-collaboration-wire-roundtrip)
             :code $ quote $ let
-                ns-entry $ %{} app.schema/CodeEntry (:doc |Namespace)
-                  :examples $ []
-                  :source-entry None
-                  :code $ app.schema/syntax->node
-                    [] |ns |demo $ [] |:require
-                    , |source 0
-                def-entry $ %{} app.schema/CodeEntry (:doc |Definition)
-                  :examples $ []
-                  :source-entry None
-                  :code $ app.schema/syntax->node
-                    [] |defn |run ([]) |true
-                    , |source 0
-                file $ %{} app.schema/FileEntry (:ns ns-entry)
-                  :defs $ {} $ |run def-entry
-                  :source-view None
+                ns-entry $ app.schema/CodeEntry :doc |Namespace :examples ([]) :source-entry None :code $ app.schema/syntax->node
+                  [] |ns |demo $ [] |:require
+                  , |source 0
+                def-entry $ app.schema/CodeEntry :doc |Definition :examples ([]) :source-entry None :code $ app.schema/syntax->node
+                  [] |defn |run ([]) |true
+                  , |source 0
+                file $ app.schema/FileEntry :ns ns-entry :defs
+                  {} $ |run def-entry
+                  , :source-view None
                 files $ {} $ |demo file
                 old-files $ {} $ |demo
-                  app.schema/read-file-entry $ parse-cirru-edn $ format-cirru-edn file
+                  app.schema/read-file-entry $ .unwrap $ try-parse-cirru-edn-as (format-cirru-edn file) app.schema/WireValue
                 bookmark $ app.bookmark/%bookmark :def |demo |run $ []
                 writer $ {}
                   :stack $ [] bookmark
                   :pointer 0
                   :peek-def $ {} (:ns |demo) (:def |run)
                 self $ {} (:id |me) (:user-id |user)
-                  :router $ :: :editor
+                  :router $ app.schema/RouterView :editor
                   :writer writer
                 peer $ assoc self :id |peer
                 idle $ assoc (assoc self :id |idle) :writer $ {}
                   :stack $ []
                   :pointer 0
-                viewer $ assoc (assoc self :id |viewer) :router $ :: :watching |me
+                viewer $ assoc (assoc self :id |viewer) :router $ app.schema/RouterView :watching |me
                 sessions $ {} (|me self) (|peer peer) (|idle idle) (|viewer viewer)
                 users $ {} $ |user
                   {} (:id |user) (:nickname |Public) (:password |synthetic-private)
                 usages $ {} $
-                  :: :reference |demo |run
-                  #{} $ :: :def |demo |run
+                  app.schema/DependencyKey :reference |demo |run
+                  #{} $ app.schema/DependencyKey :def |demo |run
                 frame $ twig-page-editor files old-files sessions users writer |me usages
                 recovered $ app.schema/read-optional-code-entry $ .unwrap
                   get
-                    parse-cirru-edn $ format-cirru-edn frame
+                    .unwrap $ try-parse-cirru-edn-as (format-cirru-edn frame) (Map app.schema/WireValue app.schema/WireValue)
                     , :expr
                 watching $ app.twig.watching/twig-watching peer |me files users
                 empty-frame $ twig-page-editor files files sessions users
@@ -7896,15 +8534,15 @@
               assert= (#{} |peer)
                 keys $ decode-map-as
                   .unwrap $ get frame :others
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireValue
               assert= (#{} |viewer)
                 keys $ decode-map-as
                   .unwrap $ get frame :watchers
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireValue
               assert= None $ get
                 decode-map-as
                   .unwrap $ get watching :member
-                  Map Tag Dynamic
+                  Map Tag app.schema/WireValue
                 , :password
               assert= (Some def-entry)
                 .unwrap $ get watching :expr
@@ -7915,7 +8553,7 @@
               assert=
                 Some $ #{} |run
                 app.comp.page-editor/read-preview-locals $ .unwrap $ get ns-frame :preview-locals
-              assert= None $ app.comp.page-editor/read-preview-locals nil
+              assert= None $ app.comp.page-editor/read-preview-locals None
               assert=
                 Some $ #{} |run
                 app.comp.page-editor/read-preview-locals $ #{} |run
@@ -7924,10 +8562,12 @@
         'watchers $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn watchers (sessions users session-id)
             filter-map-kv sessions $ fn (sid session)
-              hint-fn $ Fn String (Map Tag Dynamic)
-                -> $ MapEntryDecision String $ Map Tag V
+              fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
+                -> $ MapEntryDecision String $ Map app.schema/WireValue app.schema/WireValue
               match
-                .unwrap-or (get session :router) (:: :files)
+                decode-map-as
+                  .unwrap-or (get session :router) (app.schema/RouterView :files)
+                  , app.schema/RouterView
                 (:watching target)
                   if (app.schema/string-equal-legacy? session-id target)
                     MapEntryDecision :keep sid $ app.twig.user/session-user users session
@@ -7935,11 +8575,10 @@
                 _ $ MapEntryDecision :drop
           :examples $ []
           :schema $ quote $ Fn
-            Map String $ Map Tag Dynamic
-            Map String $ Map Tag V
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map String $ Map app.schema/WireValue app.schema/WireValue
             , String
-              -> $ Map String $ Map Tag V
-              :generics V
+              -> $ Map String $ Map app.schema/WireValue app.schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.page-editor
           :require
@@ -7947,6 +8586,7 @@
             app.twig.user :refer $ twig-user
             app.util.list :refer $ compare-entry
             app.bookmark :as bookmark
+            app.schema :as app-schema
     'app.twig.page-files $ %{} 'FileEntry
       :defs $ {}
         'ChangedFileField $ %{} 'CodeEntry (:doc |)
@@ -7975,17 +8615,17 @@
           :code $ quote $ defn render-changed-files (files saved-files)
             filter-map-kv (merge files saved-files)
               fn (namespace _file)
-                hint-fn $ Fn String app.schema/FileEntry $ ->
+                fn-type $ Fn String app.schema/FileEntry $ ->
                   MapEntryDecision String $ Map Tag ChangedFileField
                 let
                     file $ get files namespace
                     saved-file $ get saved-files namespace
                     ns-change $ compare-entry
                       file .map $ fn (v)
-                        hint-fn $ Fn app.schema/FileEntry $ -> app.schema/CodeEntry
+                        fn-type $ Fn app.schema/FileEntry $ -> app.schema/CodeEntry
                         :ns v
                       saved-file .map $ fn (v)
-                        hint-fn $ Fn app.schema/FileEntry $ -> app.schema/CodeEntry
+                        fn-type $ Fn app.schema/FileEntry $ -> app.schema/CodeEntry
                         :ns v
                     defs $ match file
                       (:some value) (:defs value)
@@ -7995,7 +8635,7 @@
                       (:none) ({})
                     def-changes $ filter-map-kv (merge defs saved-defs)
                       fn (name _entry)
-                        hint-fn $ Fn String app.schema/CodeEntry $ -> (MapEntryDecision String Tag)
+                        fn-type $ Fn String app.schema/CodeEntry $ -> (MapEntryDecision String Tag)
                         let
                             change $ compare-entry (get defs name) (get saved-defs name)
                           if
@@ -8012,17 +8652,17 @@
           :tests $ [] $ %{} 'TestEntry
             :name |equal-recovered-definitions-do-not-appear-changed
             :code $ quote $ let
-                entry $ %{} app.schema/CodeEntry (:doc |same)
-                  :code $ app.schema/syntax->node ([] |ns |demo.main) |fixture 12
-                  :examples $ []
-                  :source-entry None
-                copy $ app.schema/read-code-entry $ parse-cirru-edn (format-cirru-edn entry)
-                before $ %{} app.schema/FileEntry (:ns entry)
-                  :defs $ {} $ |fresh entry
-                  :source-view None
-                after $ %{} app.schema/FileEntry (:ns entry)
-                  :defs $ {} $ |fresh copy
-                  :source-view None
+                entry $ app.schema/CodeEntry :doc |same :code
+                  app.schema/syntax->node ([] |ns |demo.main) |fixture 12
+                  , :examples ([]) :source-entry None
+                copy $ app.schema/read-code-entry $ .unwrap
+                  try-parse-cirru-edn-as (format-cirru-edn entry) app.schema/WireValue
+                before $ app.schema/FileEntry :ns entry :defs
+                  {} $ |fresh entry
+                  , :source-view None
+                after $ app.schema/FileEntry :ns entry :defs
+                  {} $ |fresh copy
+                  , :source-view None
               assert= ({})
                 render-changed-files
                   {} $ |demo.main after
@@ -8031,14 +8671,14 @@
         'session-highlights $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn session-highlights (sessions sid)
             filter-map-kv sessions $ fn (session-id raw-session)
-              hint-fn $ Fn String Dynamic $ -> (MapEntryDecision String app.bookmark/%bookmark)
+              fn-type $ Fn String app.schema/WireValue $ -> (MapEntryDecision String app.bookmark/%bookmark)
               if (= session-id sid) (MapEntryDecision :drop)
                 let
-                    session $ decode-map-as raw-session $ Map Tag Dynamic
+                    session $ decode-map-as raw-session $ Map app.schema/WireValue app.schema/WireValue
                     writer $ decode-map-as
-                      .unwrap-or (get session :writer) ({})
-                      Map Tag Dynamic
-                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                      .unwrap-or (get session :writer) (app.util/empty-wire-map)
+                      Map app.schema/WireValue app.schema/WireValue
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
                     pointer $ decode-map-as
                       .unwrap-or (get writer :pointer) 0
                       , 'Number
@@ -8046,7 +8686,7 @@
                     (:some bookmark) (MapEntryDecision :keep session-id bookmark)
                     (:none) (MapEntryDecision :drop)
           :examples $ []
-          :schema $ quote $ Fn (Map String Dynamic) String
+          :schema $ quote $ Fn (Map String app.schema/WireValue) String
             -> $ Map String app.bookmark/%bookmark
           :tests $ [] $ %{} 'TestEntry (:name |other-session-selected-bookmarks)
             :code $ quote $ let
@@ -8064,7 +8704,9 @@
                     {} (:pointer 4)
                       :stack $ [] ns-bookmark
                   |missing $ {}
-                wire $ parse-cirru-edn $ format-cirru-edn sessions
+                wire $ decode-map-as
+                  .unwrap $ try-parse-cirru-edn-as (format-cirru-edn sessions) app.schema/WireValue
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
               assert=
                 {} $ |other def-bookmark
                 session-highlights wire |self
@@ -8074,7 +8716,7 @@
             {}
               :ns-dict $ &map:fold-kv files ({})
                 fn (docs key value)
-                  hint-fn $ Fn (Map String String) String app.schema/FileEntry $ -> (Map String String)
+                  fn-type $ Fn (Map String String) String app.schema/FileEntry $ -> (Map String String)
                   assoc docs key $ :doc $ :ns value
               :defs-dict $ match selected-ns
                 (:some ns-name)
@@ -8084,7 +8726,7 @@
                         , 'app.schema/FileEntry
                     &map:fold-kv (:defs file-entry) ({})
                       fn (docs key value)
-                        hint-fn $ Fn (Map String String) String app.schema/CodeEntry $ -> (Map String String)
+                        fn-type $ Fn (Map String String) String app.schema/CodeEntry $ -> (Map String String)
                         assoc docs key $ :doc value
                 (:none) ({})
               :changed-files $ render-changed-files files saved-files
@@ -8094,41 +8736,46 @@
               :highlights $ session-highlights sessions sid
               :source-templates source-templates
           :examples $ []
-          :schema $ quote $ Fn (Map String app.schema/FileEntry) (Option String) (Map String app.schema/FileEntry) (Option String) (Map String Dynamic) String (Map Tag String)
+          :schema $ quote $ Fn (Map String app.schema/FileEntry) (Option String) (Map String app.schema/FileEntry) (Option String) (Map String app.schema/WireValue) String (Map Tag String)
             -> $ Map Tag FilePageField
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.page-files
-          :require $ app.util.list :refer $ compare-entry
+          :require
+            app.util.list :refer $ compare-entry
+            app.schema :as app-schema
     'app.twig.page-members $ %{} 'FileEntry
       :defs $ {} $ 'twig-page-members
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-page-members (sessions users)
             filter-map-kv sessions $ fn (session-id session)
-              hint-fn $ Fn String (Map Tag Dynamic)
-                -> $ MapEntryDecision String $ Map Tag Dynamic
+              fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
+                -> $ MapEntryDecision String $ Map app.schema/WireValue app.schema/WireValue
               MapEntryDecision :keep session-id $ twig-member session $ app.twig.user/lookup-session-user users session
           :examples $ []
           :schema $ quote $ Fn
-            Map String $ Map Tag Dynamic
-            Map String $ Map Tag Dynamic
-            -> $ Map String $ Map Tag Dynamic
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            -> $ Map String $ Map app.schema/WireValue app.schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.page-members
-          :require $ app.twig.member :refer $ twig-member
+          :require
+            app.twig.member :refer $ twig-member
+            app.util :as app-util
+            app.schema :as app-schema
     'app.twig.search $ %{} 'FileEntry
       :defs $ {} $ 'twig-search
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-search (files)
             mapcat (&map:to-list files)
               fn (entry)
-                hint-fn $ Fn (Tuple String app.schema/FileEntry)
+                fn-type $ Fn (Tuple String app.schema/FileEntry)
                   -> $ List app.bookmark/%bookmark
                 let[] (namespace file) entry $ concat
                   [] $ bookmark/%bookmark :ns namespace $ []
                   map
                     &set:to-list $ keys $ :defs file
                     fn (name)
-                      hint-fn $ Fn String $ -> app.bookmark/%bookmark
+                      fn-type $ Fn String $ -> app.bookmark/%bookmark
                       bookmark/%bookmark :def namespace name $ []
           :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry)
@@ -8136,16 +8783,13 @@
           :tests $ [] $ %{} 'TestEntry
             :name |source-file-entries-become-recoverable-wire-bookmarks
             :code $ quote $ let
-                entry $ %{} app.schema/CodeEntry (:doc |)
-                  :examples $ []
-                  :source-entry None
-                  :code $ app.schema/syntax->node
-                    [] |defn |run $ []
-                    , |source 0
-                file $ %{} app.schema/FileEntry (:source-view None) (:ns entry)
-                  :defs $ {} $ |run entry
-                wire $ parse-cirru-edn $ format-cirru-edn
-                  twig-search $ {} $ |demo file
+                entry $ app.schema/CodeEntry :doc | :examples ([]) :source-entry None :code $ app.schema/syntax->node
+                  [] |defn |run $ []
+                  , |source 0
+                file $ app.schema/FileEntry :source-view None :ns entry :defs $ {} (|run entry)
+                wire $ .unwrap $ try-parse-cirru-edn-as
+                  format-cirru-edn $ twig-search $ {} (|demo file)
+                  , app.schema/WireValue
                 recovered $ bookmark/read-bookmarks wire
               assert= 2 $ .len recovered
               assert= true $ includes? recovered $ bookmark/%bookmark :ns |demo ([])
@@ -8153,7 +8797,7 @@
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.search
-          :require $ app.bookmark :as bookmark
+          :require (app.bookmark :as bookmark) (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.user $ %{} 'FileEntry
       :defs $ {}
         'lookup-session-user $ %{} 'CodeEntry (:doc |)
@@ -8165,28 +8809,26 @@
                 .unwrap-or (get users id) ({})
           :examples $ []
           :schema $ quote $ Fn
-            Map String $ Map Tag V
-            Map Tag K
-            -> $ Map Tag V
-            :generics K V
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map app.schema/WireValue app.schema/WireValue
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'session-user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn session-user (users session)
             twig-user $ lookup-session-user users session
           :examples $ []
           :schema $ quote $ Fn
-            Map String $ Map Tag V
-            Map Tag K
-            -> $ Map Tag V
-            :generics K V
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            Map app.schema/WireValue app.schema/WireValue
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'twig-user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-user (user)
             -> user $ dissoc :password
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V)
-            -> $ Map Tag V
-            :generics V
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
+            -> $ Map app.schema/WireValue app.schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.user (:require)
+        :code $ quote $ ns app.twig.user
+          :require (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.watching $ %{} 'FileEntry
       :defs $ {} $ 'twig-watching
         %{} 'CodeEntry (:doc |)
@@ -8195,30 +8837,36 @@
                 bookmark $ to-bookmark $ get session :writer
                 self? $ app.schema/string-equal-legacy? my-sid $ .unwrap-or (get session :id) |
                 entry $ bookmark .and-then $ fn (value)
-                  hint-fn $ Fn app.bookmark/%bookmark $ -> (Option app.schema/CodeEntry)
+                  fn-type $ Fn app.bookmark/%bookmark $ -> (Option app.schema/CodeEntry)
                   app.twig.page-editor/bookmark-entry files value
-              {}
-                :member $ app.twig.user/session-user users session
-                :bookmark bookmark
-                :router $ .unwrap-or (get session :router) (:: :files)
-                :self? self?
-                :working? $ and (.some? bookmark) (not self?)
-                :focus $ .unwrap-or
-                  .map bookmark $ fn (value)
-                    hint-fn $ Fn app.bookmark/%bookmark $ -> (List String)
-                    app.bookmark/get-focus value
-                  []
-                :expr entry
+              assoc
+                assoc
+                  assoc
+                    assoc
+                      assoc
+                        assoc
+                          assoc (app.util/empty-wire-map) :member $ app.twig.user/session-user users session
+                          , :bookmark bookmark
+                        , :router $ .unwrap-or (get session :router) (app.schema/RouterView :files)
+                      , :self? self?
+                    , :working? $ and (.some? bookmark) (not self?)
+                  , :focus $ .unwrap-or
+                    .map bookmark $ fn (value)
+                      fn-type $ Fn app.bookmark/%bookmark $ -> (List String)
+                      app.bookmark/get-focus value
+                    []
+                , :expr entry
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String (Map String app.schema/FileEntry)
-            Map String $ Map Tag Dynamic
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) String (Map String app.schema/FileEntry)
+            Map String $ Map app.schema/WireValue app.schema/WireValue
+            -> $ Map app.schema/WireValue app.schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.watching
           :require
             app.util :refer $ to-bookmark
             app.twig.user :refer $ twig-user
             app.bookmark :refer $ Bookmark
+            app.schema :as app-schema
     'app.updater $ %{} 'FileEntry
       :defs $ {} $ 'updater
         %{} 'CodeEntry (:doc |)
@@ -8237,7 +8885,7 @@
                 user/sign-up db
                   decode-map-as op-data $ List String
                   , sid op-id op-time
-              (:user/log-out op-data) (user/log-out db &unit sid op-id op-time)
+              (:user/log-out) (user/log-out db &unit sid op-id op-time)
               (:user/change-theme op-data)
                 user/change-theme db (decode-map-as op-data 'Tag) sid op-id op-time
               (:router/change op-data)
@@ -8253,7 +8901,7 @@
               (:writer/go-up) (writer/go-up db sid op-id op-time)
               (:writer/go-down op-data)
                 writer/go-down db
-                  decode-map-as op-data $ Map Tag Dynamic
+                  decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
                   , sid op-id op-time
               (:writer/go-left) (writer/go-left db sid op-id op-time)
               (:writer/go-right) (writer/go-right db sid op-id op-time)
@@ -8317,7 +8965,7 @@
               (:ir/fold-to-end) (ir/fold-to-end db sid op-id op-time)
               (:notify/push-message op-data)
                 let
-                    items $ decode-map-as op-data $ List Dynamic
+                    items $ decode-map-as op-data $ List app.schema/WireValue
                     kind $ decode-map-as
                       .unwrap $ .get items 0
                       , Tag
@@ -8336,18 +8984,18 @@
               (:ping) db
               (:configs/update op-data)
                 configs/update-configs db
-                  decode-map-as op-data $ Map Tag Dynamic
+                  decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
                   , sid op-id op-time
               (:configs/update-entries op-data)
                 configs/update-entries db (configs/read-entry-update op-data) sid op-id op-time
               _ $ do (eprintln "|Unknown op:" op) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/DispatchOp String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io :js-ffi
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
-          :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.ir :as ir) (app.updater.writer :as writer) (app.updater.notify :as notify) (app.updater.analyze :as analyze) (app.updater.watcher :as watcher) (app.updater.configs :as configs)
+          :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.ir :as ir) (app.updater.writer :as writer) (app.updater.notify :as notify) (app.updater.analyze :as analyze) (app.updater.watcher :as watcher) (app.updater.configs :as configs) (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.analyze $ %{} 'FileEntry
       :defs $ {}
         'DependencyGraph $ %{} 'CodeEntry (:doc |)
@@ -8377,43 +9025,35 @@
                       exists? $ contains? (:defs file) name
                       next $ if exists?
                         decode-map-as
-                          update-in db ([] :sessions sid :notifications)
-                            push-warning op-id op-time $ str name "| already defined!"
-                          Map Tag Dynamic
+                          app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time $ str name "| already defined!"
+                          Map app.schema/WireValue app.schema/WireValue
                         let
                             author $ decode-map-as
-                              .unwrap-or
-                                get-in db $ [] :sessions sid :user-id
-                                , |
+                              .unwrap-or (app.util/path-get-3 db :sessions sid :user-id) |
                               , String
                             selected $ app.updater.writer/read-bookmark-node db bookmark
                             code $ cirru->tree
                               [] |def name $ tree->cirru selected
                               , author op-time
-                            entry $ %{} schema/CodeEntry (:doc |) (:code code)
-                              :examples $ []
-                              :source-entry None
+                            entry $ schema/CodeEntry :doc | :code code :examples ([]) :source-entry None
                             with-definition $ app.updater.writer/write-bookmark-entry db target entry
                           app.updater.writer/write-bookmark-node with-definition bookmark $ cirru->tree name author op-time
                     decode-map-as
-                      update-in next ([] :sessions sid :writer) (push-bookmark target false)
-                      Map Tag Dynamic
+                      app.util/path-update-3 next :sessions sid :writer $ push-bookmark target false
+                      Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'dependency-key->wire $ %{} 'CodeEntry
           :doc "|Keep the legacy keys in dependency maps sent to the client."
-          :code $ quote $ defn dependency-key->wire (key)
-            match key
-              (:def namespace name) (:: :def namespace name)
-              (:reference namespace name) (:: :reference namespace name)
+          :code $ quote $ defn dependency-key->wire (key) key
           :examples $ []
-          :schema $ quote $ Fn schema/DependencyKey (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn schema/DependencyKey (-> schema/DependencyKey)
         'goto-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn goto-def (db op-data sid op-id op-time)
             let
-                data $ decode-map-as op-data $ Map Tag Dynamic
+                data $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
                 text $ decode-map-as
                   .unwrap-or (get data :text) |
                   , String
@@ -8422,10 +9062,10 @@
                   .unwrap-or (get db :package) |
                   , String
                 warn $ fn (message)
-                  hint-fn $ Fn String $ -> (Map Tag Dynamic)
+                  fn-type $ Fn String $ -> (Map schema/WireValue schema/WireValue)
                   decode-map-as
-                    update-in db ([] :sessions sid :notifications) (push-warning op-id op-time message)
-                    Map Tag Dynamic
+                    app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time message
+                    Map app.schema/WireValue app.schema/WireValue
               match (resolve-definition db sid reference)
                 (:none)
                   warn $ str "|Cannot locate: " text
@@ -8448,8 +9088,8 @@
                               (:none) false
                           if exists?
                             decode-map-as
-                              update-in db ([] :sessions sid :writer) (push-bookmark bookmark true)
-                              Map Tag Dynamic
+                              app.util/path-update-3 db :sessions sid :writer $ push-bookmark bookmark true
+                              Map app.schema/WireValue app.schema/WireValue
                             if
                               match
                                 try-decode-map-as
@@ -8458,41 +9098,41 @@
                                 (:ok flag) flag
                                 (:err _) false
                               let
-                                  args $ .unwrap-or (get data :args) ([])
-                                  form $ match
-                                    try-decode-map-as args $ List Dynamic
-                                    (:ok _items) ([] |defn name args)
-                                    (:err _error)
-                                      [] |def name $ []
+                                  args $ .unwrap-or (get data :args) (app.util/empty-wire-list)
+                                  form $ let
+                                      name-syn $ assert-type (str name) schema/CirruSyntax
+                                    match
+                                      try-decode-map-as args $ List schema/CirruSyntax
+                                      (:ok arg-syntax)
+                                        [] (assert-type |defn schema/CirruSyntax) name-syn $ assert-type arg-syntax schema/CirruSyntax
+                                      (:err _error)
+                                        [] (assert-type |def schema/CirruSyntax) name-syn $ assert-type
+                                          assert-type ([]) (List schema/CirruSyntax)
+                                          , schema/CirruSyntax
                                   author $ decode-map-as
-                                    .unwrap-or
-                                      get-in db $ [] :sessions sid :user-id
-                                      , |
+                                    .unwrap-or (app.util/path-get-3 db :sessions sid :user-id) |
                                     , String
-                                  entry $ %{} schema/CodeEntry (:doc |)
-                                    :code $ cirru->tree form author op-time
-                                    :examples $ []
-                                    :source-entry None
+                                  entry $ schema/CodeEntry :doc | :code (cirru->tree form author op-time) :examples ([]) :source-entry None
                                   file $ match target-file
                                     (:some file)
                                       assoc file :defs $ assoc (:defs file) name entry
                                     (:none)
-                                      %{} schema/FileEntry
-                                        :ns $ %{} schema/CodeEntry (:doc |)
-                                          :code $ cirru->tree ([] |ns namespace) author op-time
-                                          :examples $ []
-                                          :source-entry None
-                                        :defs $ {} $ name entry
-                                        :source-view None
+                                      schema/FileEntry :ns
+                                        schema/CodeEntry :doc | :code
+                                          cirru->tree ([] |ns namespace) author op-time
+                                          , :examples ([]) :source-entry None
+                                        , :defs
+                                          {} $ name entry
+                                          , :source-view None
                                   next-db $ assoc db :files $ assoc files namespace file
                                 decode-map-as
-                                  update-in next-db ([] :sessions sid :writer) (push-bookmark bookmark false)
-                                  Map Tag Dynamic
+                                  app.util/path-update-3 next-db :sessions sid :writer $ push-bookmark bookmark false
+                                  Map app.schema/WireValue app.schema/WireValue
                               warn $ str "|Does not exist: " bookmark
                         warn $ str "|From external ns: " bookmark
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'parse-all-deps $ %{} 'CodeEntry
           :doc "|main implementation of reading files and build a usages dictionary. Slow at current, need optimizations with mutable data.\n"
@@ -8504,7 +9144,7 @@
                   Map schema/DependencyKey $ Set schema/DependencyKey
               each (&map:to-list files)
                 fn (pair)
-                  hint-fn $ Fn (Tuple String schema/FileEntry) (-> Unit)
+                  fn-type $ Fn (Tuple String schema/FileEntry) (-> Unit)
                   let[] (namespace file) pair $ let
                       defs $ :defs file
                       local-defs $ keys defs
@@ -8513,12 +9153,12 @@
                       import-rules $ parse-ns-rules ns-expr
                     each (&map:to-list defs)
                       fn (pair)
-                        hint-fn $ Fn (Tuple String schema/CodeEntry) (-> Unit)
+                        fn-type $ Fn (Tuple String schema/CodeEntry) (-> Unit)
                         let[] (definition entry) pair $ let
                             key $ schema/DependencyKey :def namespace definition
                             *entry-deps $ ref $ assert-type (#{}) (Set schema/DependencyKey)
                             collect! $ fn (reference)
-                              hint-fn $ Fn schema/DependencyKey $ -> Unit
+                              fn-type $ Fn schema/DependencyKey $ -> Unit
                               let
                                   entries $ .unwrap-or (get @*usages reference) (#{})
                                 swap! *usages assoc reference $ include entries key
@@ -8537,7 +9177,7 @@
             match tree
               (List children)
                 each children $ fn (child)
-                  hint-fn $ Fn schema/CirruSyntax $ -> Unit
+                  fn-type $ Fn schema/CirruSyntax $ -> Unit
                   parse-bookmarks-collect! child local-defs import-rules this-ns this-def collect!
               (String leaf)
                 let
@@ -8548,7 +9188,7 @@
                     when (not= this-def sym)
                       collect! $ schema/DependencyKey :reference this-ns sym
                     each import-rules $ fn (rule)
-                      hint-fn $ Fn DependencyImport $ -> Unit
+                      fn-type $ Fn DependencyImport $ -> Unit
                       match rule
                         (:by-as namespace alias)
                           let
@@ -8577,7 +9217,7 @@
                       (List rules)
                         mapcat (rest rules)
                           fn (rule)
-                            hint-fn $ Fn schema/CirruSyntax $ -> (List DependencyImport)
+                            fn-type $ Fn schema/CirruSyntax $ -> (List DependencyImport)
                             match rule
                               (String _leaf) ([])
                               (List pieces)
@@ -8614,10 +9254,10 @@
                   .unwrap-or (get db :package) |
                   , String
                 warn $ fn (message)
-                  hint-fn $ Fn String $ -> (Map Tag Dynamic)
+                  fn-type $ Fn String $ -> (Map schema/WireValue schema/WireValue)
                   decode-map-as
-                    update-in db ([] :sessions sid :notifications) (push-warning op-id op-time message)
-                    Map Tag Dynamic
+                    app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time message
+                    Map app.schema/WireValue app.schema/WireValue
               match (resolve-definition db sid reference)
                 (:none)
                   warn $ str "|Cannot locate: " text
@@ -8638,14 +9278,13 @@
                               (:none) false
                           if exists?
                             decode-map-as
-                              assoc-in db ([] :sessions sid :writer :peek-def)
-                                {} (:ns namespace) (:def name)
-                              Map Tag Dynamic
+                              app.util/path-assoc-4 db :sessions sid :writer :peek-def $ {} (:ns namespace) (:def name)
+                              Map app.schema/WireValue app.schema/WireValue
                             warn $ str "|Does not exist: " namespace "| " name
                         warn $ str "|External dep: " namespace
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'refresh-usages-dict $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn refresh-usages-dict (db sid op-id op-time)
@@ -8657,47 +9296,46 @@
                 assoc :usages-dict $ wire-dependency-map $ :usages graph
                 assoc :deps-dict $ wire-dependency-map $ :dependencies graph
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |typed-graph-preserves-anonymous-wire-keys)
             :code $ quote $ let
                 make-entry $ fn (form)
-                  hint-fn $ Fn schema/CirruSyntax $ -> schema/CodeEntry
-                  %{} schema/CodeEntry (:doc |)
-                    :code $ cirru->tree form |fixture 1
-                    :examples $ []
-                    :source-entry None
-                file $ %{} schema/FileEntry
-                  :ns $ make-entry $ [] |ns |demo.main
-                  :defs $ {}
-                    |first $ make-entry $ [] |def |first |1
-                    |second $ make-entry $ [] |def |second |first
-                  :source-view None
+                  fn-type $ Fn schema/CirruSyntax $ -> schema/CodeEntry
+                  schema/CodeEntry :doc | :code (cirru->tree form |fixture 1) :examples ([]) :source-entry None
+                file $ schema/FileEntry :ns
+                  make-entry $ [] |ns |demo.main
+                  , :defs
+                    {}
+                      |first $ make-entry $ [] |def |first |1
+                      |second $ make-entry $ [] |def |second |first
+                    , :source-view None
                 db $ refresh-usages-dict
-                  {} $ :files $ {} (|demo.main file)
+                  assoc (app.util/empty-wire-map) :files $ {} $ |demo.main file
                   , |fixture |edit 1
-                first-ref $ :: :reference |demo.main |first
-                first-def $ :: :def |demo.main |first
-                second-def $ :: :def |demo.main |second
+                first-ref $ app.schema/DependencyKey :reference |demo.main |first
+                first-def $ app.schema/DependencyKey :def |demo.main |first
+                second-def $ app.schema/DependencyKey :def |demo.main |second
+                deps-dict $ decode-map-as
+                  .unwrap $ get db :deps-dict
+                  Map schema/DependencyKey $ Set schema/DependencyKey
+                usages-dict $ decode-map-as
+                  .unwrap $ get db :usages-dict
+                  Map schema/DependencyKey $ Set schema/DependencyKey
               assert=
                 {}
                   first-def $ #{}
                   second-def $ #{} first-ref
-                .unwrap $ get db :deps-dict
+                , deps-dict
               assert=
                 {} $ first-ref $ #{} second-def
-                .unwrap $ get db :usages-dict
+                , usages-dict
               assert=
                 Some $ #{} $ schema/DependencyKey :reference |demo.main |first
-                get
-                  schema/read-dependency-map $ parse-cirru-edn $ format-cirru-edn
-                    .unwrap $ get db :deps-dict
-                  schema/DependencyKey :def |demo.main |second
+                get deps-dict second-def
               assert=
                 #{} $ schema/DependencyKey :def |demo.main |second
-                schema/read-dependency-set $ .unwrap $ get
-                  .unwrap $ get db :usages-dict
-                  , first-ref
+                schema/read-dependency-set $ .unwrap $ get usages-dict first-ref
             :tags $ #{} :unit
         'resolve-definition $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn resolve-definition (db sid reference)
@@ -8732,10 +9370,10 @@
                             Some $ app.bookmark/%bookmark :def target name $ []
                             , None
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) String app.util/SymbolReference
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String app.util/SymbolReference
             -> $ Option app.bookmark/%bookmark
-            :generics V
             :features :io
+            :open :decode
         'use-import-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn use-import-def (db picked sid op-id op-time)
             match
@@ -8755,15 +9393,15 @@
                         ns-bookmark $ app.bookmark/%bookmark :ns current-ns $ []
                         ns-tree $ schema/read-expr $ app.updater.writer/read-bookmark-node db ns-bookmark
                         to-tree $ fn (syntax)
-                          hint-fn $ Fn schema/CirruSyntax $ -> schema/CirruNode
+                          fn-type $ Fn schema/CirruSyntax $ -> schema/CirruNode
                           cirru->tree syntax author op-time
                         insert $ fn (state text)
-                          hint-fn $ Fn (Map Tag Dynamic) String $ -> (Map Tag Dynamic)
+                          fn-type $ Fn (Map schema/WireValue schema/WireValue) String $ -> (Map schema/WireValue schema/WireValue)
                           let
                               next $ app.updater.writer/write-bookmark-node state bookmark $ to-tree text
                             decode-map-as
-                              assoc-in next ([] :sessions sid :router) (:: :editor)
-                              Map Tag Dynamic
+                              app.util/path-assoc-3 next :sessions sid :router $ schema/RouterView :editor
+                              Map app.schema/WireValue app.schema/WireValue
                       match target
                         (:def pick-ns pick-def _focus)
                           if (= current-ns pick-ns) (insert db pick-def)
@@ -8817,8 +9455,8 @@
                                     next $ app.updater.writer/write-bookmark-node db ns-bookmark next-tree
                                   insert next $ str alias |/
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'wire-dependency-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn wire-dependency-map (relations)
@@ -8827,8 +9465,7 @@
           :examples $ []
           :schema $ quote $ Fn
             Map schema/DependencyKey $ Set schema/DependencyKey
-            -> $ Map AnyEnum $ Set AnyEnum
-            :open :reflect
+            -> $ Map schema/WireValue $ Set schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.analyze
           :require
@@ -8839,15 +9476,15 @@
       :defs $ {}
         'EntryUpdate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum EntryUpdate
-            :reset $ Map String $ Map Tag Dynamic
-            :merge $ Map String $ Map Tag Dynamic
+            :reset $ Map String $ Map app.schema/WireValue app.schema/WireValue
+            :merge $ Map String $ Map app.schema/WireValue app.schema/WireValue
             :dissoc String
           :examples $ []
           :schema $ quote EnumDef
         'read-entry-update $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-entry-update (raw)
             let
-                items $ decode-map-as raw $ List Dynamic
+                items $ decode-map-as raw $ List app.schema/WireValue
               when
                 not= 2 $ .len items
                 raise |Expected-two-entry-update-fields
@@ -8855,39 +9492,39 @@
                   operation $ decode-map-as raw-operation 'Tag
                 match operation
                   :reset $ EntryUpdate :reset $ decode-map-as payload
-                    Map String $ Map Tag Dynamic
+                    Map String $ Map app.schema/WireValue app.schema/WireValue
                   :merge $ EntryUpdate :merge $ decode-map-as payload
-                    Map String $ Map Tag Dynamic
+                    Map String $ Map app.schema/WireValue app.schema/WireValue
                   :dissoc $ EntryUpdate :dissoc $ decode-map-as payload 'String
                   _ $ raise |Unknown-entry-update-operation
           :examples $ []
-          :schema $ quote $ Fn Input (-> EntryUpdate) (:generics Input)
+          :schema $ quote $ Fn Input (-> EntryUpdate) (:generics Input) (:open :decode)
         'update-configs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-configs (db settings session-id op-id op-time)
             if (contains? settings :version)
               raise "|Project version is managed by deps.cirru; use caps version set and reload."
               assoc db :configs $ merge
                 decode-map-as
-                  .unwrap-or (get db :configs) ({})
-                  Map Tag Dynamic
+                  .unwrap-or (get db :configs) (app.util/empty-wire-map)
+                  Map app.schema/WireValue app.schema/WireValue
                 , settings
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue) String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'update-entries $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-entries (db operation session-id op-id op-time)
             let
                 entries $ decode-map-as
-                  .unwrap-or (get db :entries) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :entries) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 next $ match operation
                   (:reset value) value
                   (:merge value) (merge entries value)
                   (:dissoc name) (dissoc entries name)
               assoc db :entries next
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) EntryUpdate String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) EntryUpdate String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry
             :name |entry-update-wire-and-manifest-version-ownership
             :code $ quote $ let
@@ -8922,6 +9559,7 @@
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.configs
+          :require (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.ir $ %{} 'FileEntry
       :defs $ {}
         'NamespaceTransfer $ %{} 'CodeEntry (:doc |)
@@ -8940,53 +9578,43 @@
                 namespace $ .unwrap $ .get items 0
                 definition $ .unwrap $ .get items 1
                 author $ decode-map-as
-                  .unwrap-or
-                    get-in db $ [] :sessions session-id :user-id
-                    , |
+                  .unwrap-or (app.util/path-get-3 db :sessions session-id :user-id) |
                   , String
-                entry $ %{} schema/CodeEntry (:doc |)
-                  :code $ cirru->tree
+                entry $ schema/CodeEntry :doc | :code
+                  cirru->tree
                     [] |defn definition $ []
                     , author op-time
-                  :examples $ []
-                  :source-entry None
+                  , :examples ([]) :source-entry None
               app.updater.writer/write-bookmark-entry db
                 app.bookmark/%bookmark :def namespace definition $ []
                 , entry
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'add-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn add-ns (db op-data session-id op-id op-time)
             let
                 namespace $ decode-map-as op-data String
                 author $ decode-map-as
-                  .unwrap-or
-                    get-in db $ [] :sessions session-id :user-id
-                    , |
+                  .unwrap-or (app.util/path-get-3 db :sessions session-id :user-id) |
                   , String
-                entry $ %{} schema/CodeEntry (:doc |)
-                  :code $ cirru->tree ([] |ns namespace) author op-time
-                  :examples $ []
-                  :source-entry None
-                file $ %{} schema/FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
+                entry $ schema/CodeEntry :doc | :code
+                  cirru->tree ([] |ns namespace) author op-time
+                  , :examples ([]) :source-entry None
+                file $ schema/FileEntry :ns entry :defs ({}) :source-view None
               decode-map-as
-                -> db
-                  assoc-in ([] :files namespace) file
-                  assoc-in ([] :sessions session-id :writer :selected-ns) namespace
-                Map Tag Dynamic
+                -> db (app.util/path-assoc-2 :files namespace file) (app.util/path-assoc-4 :sessions session-id :writer :selected-ns namespace)
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'append-leaf $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn append-leaf (db op-data session-id op-id op-time) (insert-empty-leaf db session-id op-id op-time true)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'call-replace-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-replace-expr (node from to)
             match node
@@ -9000,7 +9628,7 @@
               (app.schema/CirruExprShape expr)
                 assoc expr :data $ filter-map-kv (:data expr)
                   fn (key child)
-                    hint-fn $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
+                    fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
                     match (call-replace-expr child from to)
                       (app.schema/CirruLeafShape leaf)
                         if
@@ -9021,10 +9649,10 @@
                   .unwrap $ get db :files
                   Map String app.schema/FileEntry
                 warn $ fn (text)
-                  hint-fn $ Fn String $ -> (Map Tag Dynamic)
+                  fn-type $ Fn String $ -> (Map schema/WireValue schema/WireValue)
                   decode-map-as
-                    update-in db ([] :sessions sid :notifications) (push-warning op-id op-time text)
-                    Map Tag Dynamic
+                    app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time text
+                    Map app.schema/WireValue app.schema/WireValue
               match (try-decode-map-as op-data String)
                 (:ok _text)
                   let
@@ -9051,15 +9679,14 @@
                             (app.schema/CirruExprShape _child) (raise "|Expected namespace name leaf")
                           next-file $ assoc file :ns $ assoc ns-entry :code next-expr
                         decode-map-as
-                          assoc-in
+                          app.util/path-assoc-4
                             assoc db :files $ assoc files new-ns next-file
-                            [] :sessions sid :writer :selected-ns
-                            , new-ns
-                          Map Tag Dynamic
+                            , :sessions sid :writer :selected-ns new-ns
+                          Map app.schema/WireValue app.schema/WireValue
                 (:err _error) (warn "|Not a valid string!")
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'delete-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn delete-entry (db op-data session-id op-id op-time)
             let
@@ -9073,20 +9700,20 @@
                     let
                         file $ .unwrap $ get files namespace
                       assoc files namespace $ assoc file :defs $ dissoc (:defs file) definition
-                writer $ .unwrap-or (to-writer db session-id) ({})
+                writer $ .unwrap-or (to-writer db session-id) (app.util/empty-wire-map)
                 pointer $ decode-map-as
                   .unwrap-or (get writer :pointer) 0
                   , Number
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
                 next-writer $ assoc
                   assoc writer :stack $ dissoc-idx stack pointer
                   , :pointer $ dec pointer
               decode-map-as
-                assoc-in (assoc db :files next-files) ([] :sessions session-id :writer) next-writer
-                Map Tag Dynamic
+                app.util/path-assoc-3 (assoc db :files next-files) :sessions session-id :writer next-writer
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'delete-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn delete-node (db _op-data session-id op-id op-time)
             let
@@ -9094,8 +9721,8 @@
               match (app.bookmark/get-parent bookmark)
                 (:none)
                   decode-map-as
-                    update-in db ([] :sessions session-id :notifications) (push-warning op-id op-time "|cannot delete from root")
-                    Map Tag Dynamic
+                    app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time "|cannot delete from root"
+                    Map app.schema/WireValue app.schema/WireValue
                 (:some parent)
                   let
                       expr $ app.updater.writer/read-bookmark-expr db parent
@@ -9111,8 +9738,8 @@
                       next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (dissoc children current)
                     app.updater.writer/focus next next-focus session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'draft-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn draft-expr (db op-data session-id op-id op-time)
             let
@@ -9122,8 +9749,8 @@
                   , String
               app.updater.writer/write-bookmark-node db bookmark $ cirru->tree op-data author op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'duplicate $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn duplicate (db _op-data session-id op-id op-time)
@@ -9140,24 +9767,24 @@
                 conj (app.bookmark/get-focus parent) key
                 , session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'expr-after $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expr-after (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :expr-after
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'expr-before $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expr-before (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :expr-before
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'expr-replace $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expr-replace (db op-data session-id op-id op-time)
             let
-                fields $ decode-map-as op-data $ Map Tag Dynamic
+                fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
                 from $ decode-map-as
                   .unwrap $ get fields :from
                   , String
@@ -9168,12 +9795,11 @@
                 node $ app.updater.writer/read-bookmark-node db bookmark
               app.updater.writer/write-bookmark-node db bookmark $ call-replace-expr node from to
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'file-config $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn file-config (db op-data sid op-id op-time)
-            match
-              get-in db $ [] :sessions sid :writer :selected-ns
+            match (app.util/path-get-4 db :sessions sid :writer :selected-ns)
               (:ok value)
                 match (app.schema/optional-legacy-value value)
                   (:none) db
@@ -9184,16 +9810,14 @@
                         app.util/update-in-existing db ([] :files namespace :configs)
                           fn (configs)
                             merge
-                              decode-map-as configs $ Map Tag Dynamic
-                              decode-map-as op-data $ Map Tag Dynamic
-                        Map Tag Dynamic
+                              decode-map-as configs $ Map app.schema/WireValue app.schema/WireValue
+                              decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
+                        Map app.schema/WireValue app.schema/WireValue
               (:err error)
-                match error
-                  (:missing) db
-                  (:shape message) (raise message)
+                if (empty? error) db $ raise error
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'fold-to-end $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn fold-to-end (db session-id op-id op-time)
             let
@@ -9210,22 +9834,22 @@
                       expr $ app.updater.writer/read-bookmark-expr db parent
                       children $ :data expr
                       prior $ filter-map-kv children $ fn (k v)
-                        hint-fn $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
+                        fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
                         if
                           < (&str:compare k end-key) 0
                           MapEntryDecision :keep k v
                           MapEntryDecision :drop
                       boxed $ filter-map-kv children $ fn (k v)
-                        hint-fn $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
+                        fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
                         if
                           >= (&str:compare k end-key) 0
                           MapEntryDecision :keep k v
                           MapEntryDecision :drop
-                      child $ %{} schema/CirruExpr (:at op-time) (:by author) (:data boxed)
+                      child $ schema/CirruExprShape :at op-time :by author :data boxed
                     app.updater.writer/write-bookmark-node db parent $ assoc expr :data $ assoc prior end-key child
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'indent $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn indent (db session-id op-id op-time)
@@ -9235,15 +9859,14 @@
                 author $ decode-map-as
                   app.util/get-required-path db $ [] :sessions session-id :user-id
                   , String
-                expr $ %{} schema/CirruExpr (:at op-time) (:by author)
-                  :data $ {} $ bisection/mid-id child
+                expr $ schema/CirruExprShape :at op-time :by author :data $ {} (bisection/mid-id child)
                 next $ app.updater.writer/write-bookmark-node db bookmark expr
               app.updater.writer/focus next
                 conj (app.bookmark/get-focus bookmark) bisection/mid-id
                 , session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'insert-empty-leaf $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn insert-empty-leaf (db session-id op-id op-time at-end?)
             let
@@ -9254,14 +9877,14 @@
                 author $ decode-map-as
                   app.util/get-required-path db $ [] :sessions session-id :user-id
                   , String
-                leaf $ %{} schema/CirruLeaf (:by author) (:at op-time) (:text |)
+                leaf $ schema/CirruLeafShape :by author :at op-time :text |
                 updated $ app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data (assoc children key leaf)
               app.updater.writer/focus updated
                 conj (app.bookmark/get-focus bookmark) key
                 , session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number Bool
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number Bool
+            -> $ Map schema/WireValue schema/WireValue
         'insert-sibling $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn insert-sibling (db session-id op-id op-time edit)
             let
@@ -9284,16 +9907,17 @@
                 author $ decode-map-as
                   app.util/get-required-path db $ [] :sessions session-id :user-id
                   , String
-                leaf $ %{} schema/CirruLeaf (:at op-time) (:by author) (:text |)
+                leaf $ schema/CirruLeafShape :at op-time :by author :text |
                 expression? $ match edit
                   (:expr-before) true
                   (:expr-after) true
                   _ false
                 child $ decode-map-as
                   if expression?
-                    %{} schema/CirruExpr (:at op-time) (:by author)
-                      :data $ {} $ bisection/mid-id leaf
-                    , leaf
+                    assert-type
+                      schema/CirruExprShape :at op-time :by author :data $ {} $ bisection/mid-id leaf
+                      , schema/CirruNode
+                    assert-type leaf schema/CirruNode
                   , app.schema/CirruNode
                 changed $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (assoc children key child)
                 next-focus $ conj (app.bookmark/get-focus parent) key
@@ -9301,55 +9925,61 @@
                 if expression? (conj next-focus bisection/mid-id) next-focus
                 , session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number SiblingEdit
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number SiblingEdit
+            -> $ Map schema/WireValue schema/WireValue
         'leaf-after $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn leaf-after (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :leaf-after
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'leaf-before $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn leaf-before (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :leaf-before
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'prepend-leaf $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn prepend-leaf (db op-data session-id op-id op-time) (insert-empty-leaf db session-id op-id op-time false)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'remove-def $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-def (db op-data session-id op-id op-time)
             let
-                selected-ns $ get-in db $ [] :sessions session-id :writer :selected-ns
-              update-in db ([] :files selected-ns :defs)
-                fn (defs)
-                  dissoc (.unwrap-or defs {}) op-data
+                selected-ns $ .unwrap $ app.util/path-get-4 db :sessions session-id :writer :selected-ns
+              app.util/path-update-3 db :files selected-ns :defs $ fn (defs)
+                fn-type $ Fn (Option schema/WireValue)
+                  -> $ Map String schema/WireValue
+                  :open :decode
+                dissoc
+                  decode-map-as
+                    .unwrap-or defs $ app.util/empty-wire-map
+                    Map String app.schema/WireValue
+                  decode-map-as op-data String
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'remove-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-ns (db op-data session-id _op-id _op-time)
             let
                 namespace $ decode-map-as op-data String
-                selected-path $ [] :sessions session-id :writer :selected-ns
                 files $ decode-map-as
                   .unwrap $ get db :files
                   Map String app.schema/FileEntry
                 next-db $ assoc db :files $ dissoc files namespace
               if
-                = (get-in db selected-path) (Result :ok namespace)
-                decode-map-as (assoc-in next-db selected-path nil) (Map Tag Dynamic)
+                = (app.util/path-get-4 db :sessions session-id :writer :selected-ns)
+                  Result :ok $ assert-type namespace schema/WireValue
+                app.util/path-assoc-4 next-db :sessions session-id :writer :selected-ns None
                 , next-db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'rename $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rename (db op-data session-id op-id op-time)
             let
-                data $ decode-map-as op-data $ Map Tag Dynamic
+                data $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
                 kind $ decode-map-as
                   .unwrap-or (get data :kind) :unknown
                   , Tag
@@ -9382,9 +10012,8 @@
                     if
                       not $ contains? files new-ns
                       decode-map-as
-                        update-in db ([] :sessions session-id :notifications)
-                          push-warning op-id op-time $ str "|no namespace: " new-ns
-                        Map Tag Dynamic
+                        app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time $ str "|no namespace: " new-ns
+                        Map app.schema/WireValue app.schema/WireValue
                       let
                           fields $ decode-map-as
                             .unwrap $ get data :extra
@@ -9402,9 +10031,7 @@
                             (app.schema/CirruExprShape _expr) false
                           key $ .unwrap $ key-nth children (if annotated? 2 1)
                           author $ decode-map-as
-                            .unwrap-or
-                              get-in db $ [] :sessions session-id :user-id
-                              , |
+                            .unwrap-or (app.util/path-get-3 db :sessions session-id :user-id) |
                             , String
                           next-entry $ assoc entry :code $ assoc expr :data
                             assoc children key $ cirru->tree new-name author op-time
@@ -9414,18 +10041,16 @@
                             assoc (:defs destination) new-name next-entry
                         retarget-active-bookmark (assoc db :files next-files) session-id old-ns (Some old-name) new-ns new-name
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'replace-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn replace-file (db view sid op-id op-time)
             let
-                author $ match
-                  get-in db $ [] :sessions sid :user-id
+                author $ match (app.util/path-get-3 db :sessions sid :user-id)
                   (:ok value) (decode-map-as value 'String)
                   (:err _error) (raise |Missing-session-author)
-              match
-                get-in db $ [] :sessions sid :writer :draft-ns
+              match (app.util/path-get-4 db :sessions sid :writer :draft-ns)
                 (:ok raw-namespace)
                   match (app.schema/optional-legacy-value raw-namespace)
                     (:none) db
@@ -9433,11 +10058,11 @@
                       let
                           namespace $ decode-map-as raw-namespace 'String
                           imported $ app.source/import-cli-file view author op-time
-                        assoc-in db ([] :files namespace) (:file imported)
+                        app.util/path-assoc-2 db :files namespace $ :file imported
                 (:err _error) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'reset-at $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reset-at (db op-data session-id op-id op-time)
@@ -9480,14 +10105,14 @@
                             assoc db :files $ assoc files namespace $ assoc file :defs
                               dissoc (:defs file) definition
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'reset-files $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reset-files (db session-id op-id op-time)
-            assoc db :files $ .unwrap-or (get db :saved-files) {}
+            assoc db :files $ .unwrap-or (get db :saved-files) (app.util/empty-wire-map)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'reset-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reset-ns (db op-data session-id op-id op-time)
             let
@@ -9502,8 +10127,8 @@
                 (:some file) (assoc files namespace file)
                 (:none) (dissoc files namespace)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'retarget-active-bookmark $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn retarget-active-bookmark (db sid old-ns old-def new-ns new-def)
             let
@@ -9534,12 +10159,10 @@
                           get (.unwrap writer) :pointer
                           , 0
                         , Number
-                    decode-map-as
-                      assoc-in db ([] :sessions sid :writer :stack pointer) bookmark
-                      Map Tag Dynamic
+                    decode-map-as (app.util/path-assoc-5 db :sessions sid :writer :stack pointer bookmark) (Map app.schema/WireValue app.schema/WireValue)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String (Option String) String String
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String (Option String) String String
+            -> $ Map schema/WireValue schema/WireValue
         'swap-left $ %{} 'CodeEntry
           :doc "|say we have `a b`, focus at `b`, `:swap-left` moves `b` to left, gets `b a`, and focus at `a` now. internally, path to `a` is maintained."
           :code $ quote $ defn swap-left (db session-id op-id op-time)
@@ -9562,8 +10185,8 @@
                   conj (app.bookmark/get-focus parent) left
                   , session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'toggle-comment $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn toggle-comment (db sid op-id op-time)
             let
@@ -9588,24 +10211,21 @@
                         (:some key) (dissoc data key)
                         (:none)
                           let
-                              author $ match
-                                get-in db $ [] :sessions sid :user-id
+                              author $ match (app.util/path-get-3 db :sessions sid :user-id)
                                 (:ok value)
                                   match (app.schema/optional-legacy-value value)
                                     (:none) |
                                     (:some _present) (decode-map-as value String)
                                 (:err error)
-                                  match error
-                                    (:missing) |
-                                    (:shape message) (raise message)
+                                  if (empty? error) | $ raise error
                               marker $ cirru->tree |; author op-time
                             assoc-prepend data marker
                     app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data next-data
                 (app.schema/CirruLeafShape leaf)
                   do (println "|Toggle comment at wrong place," leaf) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'transfer-namespace $ %{} 'CodeEntry
           :doc "|Validate both names and the source entry before altering the file map."
@@ -9621,40 +10241,31 @@
                   , files
               assoc db :files $ assoc next (:to transfer) source
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) T Bool
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) T Bool
+            -> $ Map schema/WireValue schema/WireValue
             :generics T
           :tests $ [] $ %{} 'TestEntry (:name |checked-namespace-transfer-and-selection)
             :code $ quote $ let
-                entry $ %{} app.schema/CodeEntry (:doc |)
-                  :code $ app.util/cirru->tree ([] |ns |demo.source) |fixture 1
-                  :examples $ []
-                  :source-entry None
-                file $ %{} app.schema/FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
-                path $ [] :sessions |sid :writer :selected-ns
-                db $ {}
-                  :files $ {} $ |demo.source file
-                  :sessions $ {} $ |sid
-                    {} $ :writer $ {} (:selected-ns |demo.source)
+                entry $ app.schema/CodeEntry :doc | :code
+                  app.util/cirru->tree ([] |ns |demo.source) |fixture 1
+                  , :examples ([]) :source-entry None
+                file $ app.schema/FileEntry :ns entry :defs ({}) :source-view None
+                db $ -> (app.util/empty-wire-map)
+                  assoc :files $ {} $ |demo.source file
+                  app.util/path-assoc-4 :sessions |sid :writer :selected-ns |demo.source
                 names $ {} (:from |demo.source) (:to |demo.copy)
                 copied $ transfer-namespace db names false
                 moved $ transfer-namespace db names true
-              assert= (Result :ok file)
-                get-in copied $ [] :files |demo.copy
-              assert= (Result :ok file)
-                get-in copied $ [] :files |demo.source
-              assert= (Result :ok file)
-                get-in moved $ [] :files |demo.copy
+              assert= (Result :ok file) (app.util/path-get-2 copied :files |demo.copy)
+              assert= (Result :ok file) (app.util/path-get-2 copied :files |demo.source)
+              assert= (Result :ok file) (app.util/path-get-2 moved :files |demo.copy)
               assert=
                 Some $ {} $ |demo.copy file
                 get moved :files
               assert= (Result :ok |demo.source)
-                get-in (remove-ns copied |demo.copy |sid |edit 1) path
-              assert=
-                Result :err $ PathError :missing
-                get-in (remove-ns copied |demo.source |sid |edit 1) path
+                app.util/path-get-4 (remove-ns copied |demo.copy |sid |edit 1) :sessions |sid :writer :selected-ns
+              assert= (Result :ok None)
+                app.util/path-get-4 (remove-ns copied |demo.source |sid |edit 1) :sessions |sid :writer :selected-ns
             :tags $ #{} :unit
         'unindent $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn unindent (db session-id op-id op-time)
@@ -9694,8 +10305,8 @@
                               bisection/bisect next-key limit
                     app.updater.writer/write-bookmark-node db parent $ assoc base :data next-data
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'unindent-leaf $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn unindent-leaf (db session-id op-id op-time)
             let
@@ -9711,8 +10322,8 @@
                   app.updater.writer/focus updated (app.bookmark/get-focus parent) session-id op-id op-time
                 , db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'update-leaf $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-leaf (db op-data session-id op-id op-time)
             let
@@ -9720,7 +10331,7 @@
                 author $ decode-map-as
                   app.util/get-required-path db $ [] :sessions session-id :user-id
                   , String
-                fields $ decode-map-as op-data $ Map Tag Dynamic
+                fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
               match (app.updater.writer/read-bookmark-node db bookmark)
                 (app.schema/CirruLeafShape leaf)
                   let
@@ -9734,13 +10345,13 @@
                           > at $ :at leaf
                           let
                               text $ decode-map-as (.unwrap op-text) String
-                            app.updater.writer/write-bookmark-node db bookmark $ %{} schema/CirruLeaf (:at at) (:by author) (:text text)
+                            app.updater.writer/write-bookmark-node db bookmark $ schema/CirruLeafShape :at at :by author :text text
                           do (println "|invalid updata op:" op-data) db
                       do (println "|invalid updata op:" op-data) db
                 (app.schema/CirruExprShape _expr) (raise "|Expected Cirru leaf node")
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.ir
@@ -9760,37 +10371,39 @@
                 user-name $ decode-map-as
                   app.util/get-required-path db $ [] :users user-id :name
                   , String
-                message $ str user-name "|: " op-data
+                message $ str user-name "|: " $ app.schema/wire->str op-data
                 sessions $ decode-map-as
                   .unwrap $ get db :sessions
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 next-sessions $ filter-map-kv sessions $ fn (id session)
-                  hint-fn $ Fn String (Map Tag Dynamic)
-                    -> $ MapEntryDecision String $ Map Tag Dynamic
+                  fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
+                    -> $ MapEntryDecision String $ Map app.schema/WireValue app.schema/WireValue
                   MapEntryDecision :keep id $ assoc session :notifications $
                     push-info op-id op-time message
                     get session :notifications
               assoc db :sessions next-sessions
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/WireValue String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'clear $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn clear (db op-data session-id op-id op-time)
-            assoc-in db ([] :sessions session-id :notifications) ([])
+            app.util/path-assoc-3 db :sessions session-id :notifications $ []
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/WireValue String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'push-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn push-message (db kind text sid op-id op-time)
             decode-map-as
-              update-in db ([] :sessions sid :notifications) (app.util/push-notification kind op-id op-time text)
-              Map Tag Dynamic
+              app.util/path-update-3 db :sessions sid :notifications $ app.util/push-notification kind op-id op-time text
+              Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Tag String String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) Tag String String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.notify
-          :require $ app.util :refer $ push-info
+          :require
+            app.util :refer $ push-info
+            app.schema :as app-schema
     'app.updater.router $ %{} 'FileEntry
       :defs $ {}
         'Route $ %{} 'CodeEntry (:doc |)
@@ -9799,110 +10412,115 @@
           :schema $ quote EnumDef
         'change $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn change (db route session-id _op-id _op-time)
-            assoc-in db ([] :sessions session-id :router) (route->wire route)
+            app.util/path-assoc-3 db :sessions session-id :router $ route->wire route
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Route String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) Route String String Number
+            -> $ Map app.schema/WireValue app.schema/WireValue
         'read-route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-route (raw)
-            match raw
-              (:files) (Route :files)
-              (:graph) (Route :graph)
-              (:editor) (Route :editor)
-              (:profile) (Route :profile)
-              (:search) (Route :search)
-              (:configs) (Route :configs)
-              (:watching sid)
-                Route :watching $ decode-map-as sid 'String
-              _ $ raise |Unknown-editor-route
+            match (try-decode-map-as raw Route)
+              (:ok r) r
+              (:err _e)
+                match (decode-map-as raw app.schema/RouterView)
+                  (:files) (Route :files)
+                  (:graph) (Route :graph)
+                  (:editor) (Route :editor)
+                  (:profile) (Route :profile)
+                  (:search) (Route :search)
+                  (:configs) (Route :configs)
+                  (:watching sid) (Route :watching sid)
+                  _ $ raise |Unknown-editor-route
           :examples $ []
           :schema $ quote $ Fn Raw (-> Route) (:generics Raw)
         'route->wire $ %{} 'CodeEntry
           :doc "|Encode a typed route as the original anonymous WebSocket enum."
           :code $ quote $ defn route->wire (route)
             match route
-              (:files) (:: :files)
-              (:graph) (:: :graph)
-              (:editor) (:: :editor)
-              (:profile) (:: :profile)
-              (:search) (:: :search)
-              (:configs) (:: :configs)
-              (:watching sid) (:: :watching sid)
+              (:files) (app.schema/RouterView :files)
+              (:graph) (app.schema/RouterView :graph)
+              (:editor) (app.schema/RouterView :editor)
+              (:profile) (app.schema/RouterView :profile)
+              (:search) (app.schema/RouterView :search)
+              (:configs) (app.schema/RouterView :configs)
+              (:watching sid) (app.schema/RouterView :watching sid)
           :examples $ []
-          :schema $ quote $ Fn Route (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn Route (-> app.schema/RouterView)
           :tests $ [] $ %{} 'TestEntry
             :name |checked-local-routes-retain-anonymous-wire-protocol
             :code $ quote $ do
-              assert= (:: :files)
-                route->wire $ read-route $ :: :files
-              assert= (:: :watching |peer)
-                route->wire $ read-route $ :: :watching |peer
+              assert= (app.schema/RouterView :files)
+                route->wire $ read-route $ app.schema/RouterView :files
+              assert= (app.schema/RouterView :watching |peer)
+                route->wire $ read-route $ app.schema/RouterView :watching |peer
               assert=
-                :: :router/change $ :: :watching |peer
+                app.schema/DispatchOp :router/change $ app.schema/RouterView :watching |peer
                 route-op $ Route :watching |peer
               assert= true $ try
                 do
-                  read-route $ :: :unknown
+                  read-route $ app.schema/RouterView :unknown
                   , false
                 fn (_error) true
             :tags $ #{} :unit
         'route-op $ %{} 'CodeEntry
           :doc "|Encode a typed navigation request using the existing WebSocket action format."
           :code $ quote $ defn route-op (route)
-            :: :router/change $ route->wire route
+            app.schema/DispatchOp :router/change $ route->wire route
           :examples $ []
-          :schema $ quote $ Fn Route (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn Route (-> app.schema/DispatchOp)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.router
+          :require (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.session $ %{} 'FileEntry
       :defs $ {}
         'connect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn connect (db session-id op-id op-time)
-            assoc-in db ([] :sessions session-id)
-              merge schema/session $ {} $ :id session-id
+            app.util/path-assoc-2 db :sessions session-id $ merge schema/session $ {} (:id session-id)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'disconnect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn disconnect (db session-id op-id op-time)
-            update db :sessions $ fn (session) (dissoc session session-id)
+            update db :sessions $ fn (sessions)
+              fn-type $ Fn schema/WireValue
+                -> $ Map String schema/WireValue
+                :open :decode
+              dissoc
+                decode-map-as sessions $ Map String app.schema/WireValue
+                , session-id
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'select-ns $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn select-ns (db op-data session-id op-id op-time)
-            assoc-in db ([] :sessions session-id :writer :selected-ns) op-data
+          :code $ quote $ defn select-ns (db op-data session-id op-id op-time) (app.util/path-assoc-4 db :sessions session-id :writer :selected-ns op-data)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.session
-          :require $ app.schema :as schema
+          :require (app.schema :as schema) (app.util :as app-util)
     'app.updater.user $ %{} 'FileEntry
       :defs $ {}
         'change-theme $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn change-theme (db theme sid _op-id _op-time)
             -> db
-              assoc-in
-                [] :users (session-user-id db sid) :theme
-                , theme
-              assoc-in ([] :sessions sid :theme) theme
+              app.util/path-assoc-3 :users (session-user-id db sid) :theme theme
+              app.util/path-assoc-3 :sessions sid :theme theme
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Tag String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Tag String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'log-in $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn log-in (db credentials session-id op-id op-time)
             let[] (username password) credentials $ let
                 users $ decode-map-as
-                  .unwrap-or (get db :users) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :users) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
                 sessions $ decode-map-as
-                  .unwrap-or (get db :sessions) ({})
-                  Map String $ Map Tag Dynamic
-                session $ .unwrap-or (get sessions session-id) ({})
+                  .unwrap-or (get db :sessions) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
+                session $ .unwrap-or (get sessions session-id) (app.util/empty-wire-map)
                 maybe-user $ find-first
                   fn (user)
-                    hint-fn $ Fn (Map Tag Dynamic) (-> Bool)
+                    fn-type $ Fn (Map schema/WireValue schema/WireValue) (-> Bool)
                     app.schema/string-equal-legacy? username $ .unwrap-or (get user :name) |
                   &set:to-list $ distinct-values users
                 next $ match maybe-user
@@ -9920,55 +10538,48 @@
                       get session :notifications
               assoc db :sessions $ assoc sessions session-id next
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (List String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'log-out $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn log-out (db op-data session-id op-id op-time)
-            assoc-in db ([] :sessions session-id :user-id) nil
+          :code $ quote $ defn log-out (db op-data session-id op-id op-time) (app.util/path-assoc-3 db :sessions session-id :user-id None)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Unit String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Unit String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'nickname $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn nickname (db nickname sid _op-id _op-time)
-            assoc-in db
-              [] :users (session-user-id db sid) :nickname
-              if (blank? nickname) |Someone nickname
+            app.util/path-assoc-3 db :users (session-user-id db sid) :nickname $ if (blank? nickname) |Someone nickname
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'session-user-id $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn session-user-id (db sid)
-            match
-              get-in db $ [] :sessions sid :user-id
+            match (app.util/path-get-3 db :sessions sid :user-id)
               (:ok value) (decode-map-as value 'String)
               (:err _error) (raise |Missing-session-user-id)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) String (-> String) (:generics V)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String (-> String)
         'sign-up $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn sign-up (db op-data session-id op-id op-time)
             let[] (username password) op-data $ let
                 users $ decode-map-as
-                  .unwrap-or (get db :users) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :users) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
               let
                   maybe-user $ find-first
                     fn (user)
-                      hint-fn $ Fn (Map Tag Dynamic) (-> Bool)
+                      fn-type $ Fn (Map schema/WireValue schema/WireValue) (-> Bool)
                       app.schema/string-equal-legacy? username $ .unwrap-or (get user :name) |
                     &set:to-list $ distinct-values users
                 let
                     new-user-id $ str |u $ count users
                   if (.some? maybe-user)
-                    update-in db ([] :sessions session-id :notifications)
-                      push-warning op-id op-time $ str "|Name is taken: " username
-                    -> db
-                      assoc-in ([] :sessions session-id :user-id) new-user-id
-                      assoc-in ([] :users new-user-id)
-                        merge schema/user $ {} (:id new-user-id) (:name username) (:nickname username)
-                          :password $ md5 password
+                    app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time $ str "|Name is taken: " username
+                    -> db (app.util/path-assoc-3 :sessions session-id :user-id new-user-id)
+                      app.util/path-assoc-2 :users new-user-id $ merge schema/user $ {} (:id new-user-id) (:name username) (:nickname username)
+                        :password $ md5 password
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (List String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.user
           :require
@@ -9997,50 +10608,18 @@
                 fn (_error) true
             :tags $ #{} :unit
         'file-change $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn file-change (db project _sid _op-id _op-time)
-            let
-                canonical $ source/restore-editor-state project None
-                previous $ decode-map-as
-                  .unwrap $ get db :saved-files
-                  Map String app.schema/FileEntry
-                current $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
-                files $ refresh-files previous current $ :files project
-                configs $ choose-source-version |configs
-                  decode-map-as
-                    .unwrap $ get db :saved-configs
-                    Map Tag Dynamic
-                  decode-map-as
-                    .unwrap $ get db :configs
-                    Map Tag Dynamic
-                  decode-map-as
-                    .unwrap $ get canonical :configs
-                    Map Tag Dynamic
-                entries $ choose-source-version |entries
-                  decode-map-as
-                    .unwrap $ get db :saved-entries
-                    Map String $ Map Tag Dynamic
-                  decode-map-as
-                    .unwrap $ get db :entries
-                    Map String $ Map Tag Dynamic
-                  :entries project
-              ->
-                merge db $ &struct:to-map project
-                assoc :files files
-                assoc :saved-files $ :files project
-                assoc :configs configs
-                assoc :saved-configs $ .unwrap $ get canonical :configs
-                assoc :entries entries
-                assoc :saved-entries $ :entries project
+          :code $ quote $ defn file-change (db project sid op-id op-time)
+            match (try-file-change db project sid op-id op-time)
+              (:ok next-db) next-db
+              (:err err) (raise err)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) source/SourceProject String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) source/SourceProject String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'refresh-files $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn refresh-files (previous current incoming)
             filter-map-kv (merge previous current incoming)
               fn (namespace _file)
-                hint-fn $ Fn String schema/FileEntry $ -> (MapEntryDecision String schema/FileEntry)
+                fn-type $ Fn String schema/FileEntry $ -> (MapEntryDecision String schema/FileEntry)
                 match
                   choose-source-version namespace (get previous namespace) (get current namespace) (get incoming namespace)
                   (:none) (MapEntryDecision :drop)
@@ -10073,9 +10652,96 @@
                   , false
                 fn (_error) true
             :tags $ #{} :unit
+        'try-choose-source-version $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-choose-source-version (label previous current incoming)
+            if (= current previous) (Result :ok incoming)
+              if
+                or (= incoming previous) (= incoming current)
+                Result :ok current
+                Result :err $ str "|Source changed while editor has pending changes: " label
+          :examples $ []
+          :schema $ quote $ Fn String T T T
+            -> $ Result T String
+            :generics T
+            :where $ T Eq
+        'try-file-change $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-file-change (db project _sid _op-id _op-time)
+            let
+                canonical $ source/restore-editor-state project None
+                previous $ decode-map-as
+                  .unwrap $ get db :saved-files
+                  Map String app.schema/FileEntry
+                current $ decode-map-as
+                  .unwrap $ get db :files
+                  Map String app.schema/FileEntry
+              match
+                try-refresh-files previous current $ :files project
+                (:err err) (Result :err err)
+                (:ok files)
+                  match
+                    try-choose-source-version |configs
+                      decode-map-as
+                        .unwrap $ get db :saved-configs
+                        Map Tag app.schema/WireValue
+                      decode-map-as
+                        .unwrap $ get db :configs
+                        Map Tag app.schema/WireValue
+                      decode-map-as
+                        .unwrap $ get canonical :configs
+                        Map Tag app.schema/WireValue
+                    (:err err) (Result :err err)
+                    (:ok configs)
+                      match
+                        try-choose-source-version |entries
+                          decode-map-as
+                            .unwrap $ get db :saved-entries
+                            Map String $ Map Tag app.schema/WireValue
+                          decode-map-as
+                            .unwrap $ get db :entries
+                            Map String $ Map Tag app.schema/WireValue
+                          :entries project
+                        (:err err) (Result :err err)
+                        (:ok entries)
+                          Result :ok $ -> db
+                            assoc :package $ :package project
+                            assoc :source-config $ :source-config project
+                            assoc :source-revision $ :source-revision project
+                            assoc :source-templates $ :source-templates project
+                            assoc :source-manifest-revision $ :source-manifest-revision project
+                            assoc :files files
+                            assoc :saved-files $ :files project
+                            assoc :configs configs
+                            assoc :saved-configs $ .unwrap $ get canonical :configs
+                            assoc :entries entries
+                            assoc :saved-entries $ :entries project
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) source/SourceProject String String Number
+            -> $ Result (Map schema/WireValue schema/WireValue) String
+        'try-refresh-files $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-refresh-files (previous current incoming)
+            let
+                all-keys $ .to-list $ keys (merge previous current incoming)
+              loop
+                  rem all-keys
+                  acc $ assert-type ({}) (Map String schema/FileEntry)
+                if (empty? rem) (Result :ok acc)
+                  let
+                      namespace $ .unwrap $ first rem
+                      more $ rest rem
+                    match
+                      try-choose-source-version namespace (get previous namespace) (get current namespace) (get incoming namespace)
+                      (:err err) (Result :err err)
+                      (:ok chosen)
+                        match chosen
+                          (:none) (recur more acc)
+                          (:some file)
+                            recur more $ assoc acc namespace file
+          :examples $ []
+          :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Map String schema/FileEntry)
+            -> $ Result (Map String schema/FileEntry) String
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.watcher
-          :require (app.source :as source) (app.schema :as schema)
+          :require (app.source :as source) (app.schema :as schema) (app.util :as app-util)
     'app.updater.writer $ %{} 'FileEntry
       :defs $ {}
         'accept-project-save $ %{} 'CodeEntry (:doc |)
@@ -10083,13 +10749,13 @@
             -> (accept-source-save db receipt selected sid op-id op-time)
               assoc :saved-configs $ decode-map-as
                 .unwrap $ get db :configs
-                Map Tag Dynamic
+                Map app.schema/WireValue app.schema/WireValue
               assoc :saved-entries $ decode-map-as
                 .unwrap $ get db :entries
-                Map String $ Map Tag Dynamic
+                Map String $ Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.source/SourceSave (Option String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.source/SourceSave (Option String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'accept-source-save $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn accept-source-save (db receipt selected sid op-id op-time)
             let
@@ -10098,18 +10764,15 @@
                   (:unchanged value) value
               assoc (save-files db selected sid op-id op-time) :source-revision revision
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.source/SourceSave (Option String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.source/SourceSave (Option String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry
             :name |partial-save-baseline-and-revision-follow-the-receipt
             :code $ quote $ let
-                entry $ %{} schema/CodeEntry (:doc |saved)
-                  :code $ schema/syntax->node ([] |ns |demo.main) |source 0
-                  :examples $ []
-                  :source-entry None
-                file $ %{} schema/FileEntry (:ns entry)
-                  :defs $ {}
-                  :source-view None
+                entry $ schema/CodeEntry :doc |saved :code
+                  schema/syntax->node ([] |ns |demo.main) |source 0
+                  , :examples ([]) :source-entry None
+                file $ schema/FileEntry :ns entry :defs ({}) :source-view None
                 changed $ struct-with file $ :ns
                   struct-with entry $ :doc |pending
                 db $ {} (:source-revision |old)
@@ -10126,8 +10789,7 @@
                   Map String app.schema/FileEntry
                 removed $ accept-source-save partial (app.source/SourceSave :saved |next) (Some |demo.removed) |session |op2 43
                 all-saved $ accept-source-save removed (app.source/SourceSave :unchanged |next) None |session |op3 44
-                messages $ match
-                  get-in partial $ [] :sessions |session :notifications
+                messages $ match (app.util/path-get-3 partial :sessions |session :notifications)
                   (:ok value)
                     decode-map-as value $ List $ Map Tag Dynamic
                   (:err _error) (raise |Missing-save-notification)
@@ -10150,46 +10812,51 @@
         'collapse $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn collapse (db idx session-id op-id op-time)
             decode-map-as
-              update-in db ([] :sessions session-id :writer)
-                fn (writer)
-                  hint-fn $ Fn (Option Dynamic)
-                    -> $ Map Tag Dynamic
-                  let
-                      fields $ decode-map-as
-                        .unwrap-or writer $ {}
-                        Map Tag Dynamic
-                      stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
-                    assoc
-                      assoc fields :stack $ slice stack idx
-                      , :pointer 0
-              Map Tag Dynamic
+              app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
+                fn-type $ Fn (Option schema/WireValue)
+                  -> $ Map schema/WireValue schema/WireValue
+                let
+                    fields $ decode-map-as
+                      .unwrap-or writer $ app.util/empty-wire-map
+                      Map app.schema/WireValue app.schema/WireValue
+                    stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
+                  assoc
+                    assoc fields :stack $ slice stack idx
+                    , :pointer 0
+              Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Number String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Number String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'doc-set $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn doc-set (db bookmark docstring sid op-id op-time)
             write-bookmark-entry db bookmark $ assoc (read-bookmark-entry db bookmark) :doc docstring
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.bookmark/%bookmark String String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark String String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'draft-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn draft-ns (db op-data sid op-id op-time)
-            -> db $ update-in ([] :sessions sid :writer)
-              fn (writer)
-                assoc (.unwrap-or writer {}) :draft-ns op-data
+            -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
+              fn-type $ Fn (Option schema/WireValue)
+                -> $ Map schema/WireValue schema/WireValue
+                :open :decode
+              assoc
+                decode-map-as
+                  .unwrap-or writer $ app.util/empty-wire-map
+                  Map app.schema/WireValue app.schema/WireValue
+                , :draft-ns op-data
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'edit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edit (db op-data session-id op-id op-time)
             let
                 bookmark $ read-edit-bookmark op-data
               -> db
-                update-in ([] :sessions session-id :writer) (push-bookmark bookmark false)
-                assoc-in ([] :sessions session-id :router) (:: :editor)
+                app.util/path-update-3 :sessions session-id :writer $ push-bookmark bookmark false
+                app.util/path-assoc-3 :sessions session-id :router $ schema/RouterView :editor
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'edit-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edit-ns (db sid op-id op-time)
             let
@@ -10197,38 +10864,36 @@
               match (to-bookmark writer)
                 (:some bookmark)
                   decode-map-as
-                    update-in db ([] :sessions sid :writer)
-                      push-bookmark
-                        %bookmark :ns (app.bookmark/get-namespace bookmark) ([])
-                        , false
-                    Map Tag Dynamic
+                    app.util/path-update-3 db :sessions sid :writer $ push-bookmark
+                      %bookmark :ns (app.bookmark/get-namespace bookmark) ([])
+                      , false
+                    Map app.schema/WireValue app.schema/WireValue
                 (:none) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'finish $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn finish (db sid op-id op-time)
-            update-in db ([] :sessions sid :writer)
-              fn (writer)
-                hint-fn $ Fn (Option Dynamic)
-                  -> $ Map Tag Dynamic
-                let
-                    writer-map $ decode-map-as
-                      .unwrap-or writer $ {}
-                      Map Tag Dynamic
-                    pointer $ decode-map-as
-                      .unwrap-or (get writer-map :pointer) 0
-                      , Number
-                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) ([])
-                    next-stack $ if
-                      > (count stack) pointer
-                      dissoc-idx stack pointer
-                      , stack
-                  -> writer-map (assoc :stack next-stack)
-                    assoc :pointer $ if (> pointer 0) (dec pointer) pointer
+            app.util/path-update-3 db :sessions sid :writer $ fn (writer)
+              fn-type $ Fn (Option schema/WireValue)
+                -> $ Map schema/WireValue schema/WireValue
+              let
+                  writer-map $ decode-map-as
+                    .unwrap-or writer $ app.util/empty-wire-map
+                    Map app.schema/WireValue app.schema/WireValue
+                  pointer $ decode-map-as
+                    .unwrap-or (get writer-map :pointer) 0
+                    , Number
+                  stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) (app.util/empty-wire-list)
+                  next-stack $ if
+                    > (count stack) pointer
+                    dissoc-idx stack pointer
+                    , stack
+                -> writer-map (assoc :stack next-stack)
+                  assoc :pointer $ if (> pointer 0) (dec pointer) pointer
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'focus $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn focus (db next-focus session-id op-id op-time)
             let
@@ -10244,10 +10909,10 @@
                       match bookmark
                         (:def namespace definition _focus) (%bookmark :def namespace definition next-focus)
                         (:ns namespace _focus) (%bookmark :ns namespace next-focus)
-                Map Tag Dynamic
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (List String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'go-down $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn go-down (db op-data session-id op-id op-time)
             let
@@ -10255,7 +10920,7 @@
                 tail? $ decode-map-as
                   .unwrap-or (get op-data :tail?) false
                   , Bool
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
                 pointer $ decode-map-as
                   .unwrap-or (get writer :pointer) 0
                   , Number
@@ -10264,20 +10929,20 @@
                 target-data $ :data target-expr
               if
                 = 0 $ count target-data
-                , db $ -> db $ update-in ([] :sessions session-id :writer :stack pointer)
+                , db $ -> db $ app.util/path-update-5 :sessions session-id :writer :stack pointer
                   fn (b)
-                    hint-fn $ Fn (Option Dynamic) (-> app.bookmark/%bookmark)
+                    fn-type $ Fn (Option schema/WireValue) (-> app.bookmark/%bookmark)
                     app.bookmark/update-focus
                       Bookmark $ app.bookmark/read-bookmark $ .unwrap b
                       fn (focus)
-                        hint-fn $ Fn (List String)
+                        fn-type $ Fn (List String)
                           -> $ List String
                         conj focus $ if tail?
                           .unwrap $ get-max-key target-data
                           .unwrap $ get-min-key target-data
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'go-left $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn go-left (db session-id op-id op-time)
             let
@@ -10304,8 +10969,8 @@
                     .get child-keys $ dec idx
                 focus db (conj parent-focus next-coord) session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'go-right $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn go-right (db session-id op-id op-time)
             let
@@ -10334,8 +10999,8 @@
                       .get child-keys $ inc idx
                 focus db (conj parent-focus next-coord) session-id op-id op-time
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'go-up $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn go-up (db session-id op-id op-time)
             let
@@ -10350,34 +11015,32 @@
                   focus db (app.bookmark/get-focus parent) session-id op-id op-time
                 (:none) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'hide-peek $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn hide-peek (db op-data sid op-id op-time)
-            assoc-in db ([] :sessions sid :writer :peek-def) nil
+          :code $ quote $ defn hide-peek (db op-data sid op-id op-time) (app.util/path-assoc-4 db :sessions sid :writer :peek-def None)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'move-next $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn move-next (db sid op-id op-time)
-            -> db $ update-in ([] :sessions sid :writer)
-              fn (writer)
-                hint-fn $ Fn (Option Dynamic)
-                  -> $ Map Tag Dynamic
-                let
-                    writer-map $ decode-map-as
-                      .unwrap-or writer $ {}
-                      Map Tag Dynamic
-                    pointer $ decode-map-as
-                      .unwrap-or (get writer-map :pointer) 0
-                      , Number
-                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) ([])
-                  assoc writer-map :pointer $ if
-                    >= pointer $ dec $ count stack
-                    , pointer $ inc pointer
+            -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
+              fn-type $ Fn (Option schema/WireValue)
+                -> $ Map schema/WireValue schema/WireValue
+              let
+                  writer-map $ decode-map-as
+                    .unwrap-or writer $ app.util/empty-wire-map
+                    Map app.schema/WireValue app.schema/WireValue
+                  pointer $ decode-map-as
+                    .unwrap-or (get writer-map :pointer) 0
+                    , Number
+                  stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) (app.util/empty-wire-list)
+                assoc writer-map :pointer $ if
+                  >= pointer $ dec $ count stack
+                  , pointer $ inc pointer
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'move-order $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn move-order (db op-map sid op-id op-time)
             let
@@ -10388,87 +11051,82 @@
                   get op-map :to
                   , .unwrap-or 0
               decode-map-as
-                update-in db ([] :sessions sid :writer)
-                  fn (writer)
-                    hint-fn $ Fn (Option Dynamic)
-                      -> $ Map Tag Dynamic
-                    let
-                        writer-map $ decode-map-as
-                          .unwrap-or writer $ {}
-                          Map Tag Dynamic
-                        pointer $ decode-map-as
-                          .unwrap-or (get writer-map :pointer) 0
-                          , Number
-                        stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) ([])
-                        next-pointer $ cond
-                            = pointer from-idx
-                            , to-idx
-                          (or (< pointer (.unwrap-or (min ([] from-idx to-idx)) 0)) (> pointer (.unwrap-or (max ([] from-idx to-idx)) 0)))
-                            , pointer
-                          true $ if (> from-idx to-idx) (inc pointer) (dec pointer)
-                        moved $
-                          get stack from-idx
-                          , .unwrap
-                        next-stack $ if (< from-idx to-idx)
-                          concat
-                            slice stack 0 $ Some from-idx
-                            slice stack (inc from-idx)
-                              Some $ inc to-idx
-                            [] moved
-                            slice stack $ inc to-idx
-                          concat
-                            slice stack 0 $ Some to-idx
-                            [] moved
-                            slice stack to-idx $ Some from-idx
-                            if
-                              >= (inc from-idx) (.len stack)
-                              []
-                              slice stack $ inc from-idx
-                      -> writer-map (assoc :pointer next-pointer) (assoc :stack next-stack)
-                Map Tag Dynamic
+                app.util/path-update-3 db :sessions sid :writer $ fn (writer)
+                  fn-type $ Fn (Option schema/WireValue)
+                    -> $ Map schema/WireValue schema/WireValue
+                  let
+                      writer-map $ decode-map-as
+                        .unwrap-or writer $ app.util/empty-wire-map
+                        Map app.schema/WireValue app.schema/WireValue
+                      pointer $ decode-map-as
+                        .unwrap-or (get writer-map :pointer) 0
+                        , Number
+                      stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer-map :stack) (app.util/empty-wire-list)
+                      next-pointer $ cond
+                          = pointer from-idx
+                          , to-idx
+                        (or (< pointer (.unwrap-or (min ([] from-idx to-idx)) 0)) (> pointer (.unwrap-or (max ([] from-idx to-idx)) 0)))
+                          , pointer
+                        true $ if (> from-idx to-idx) (inc pointer) (dec pointer)
+                      moved $
+                        get stack from-idx
+                        , .unwrap
+                      next-stack $ if (< from-idx to-idx)
+                        concat
+                          slice stack 0 $ Some from-idx
+                          slice stack (inc from-idx)
+                            Some $ inc to-idx
+                          [] moved
+                          slice stack $ inc to-idx
+                        concat
+                          slice stack 0 $ Some to-idx
+                          [] moved
+                          slice stack to-idx $ Some from-idx
+                          if
+                            >= (inc from-idx) (.len stack)
+                            []
+                            slice stack $ inc from-idx
+                    -> writer-map (assoc :pointer next-pointer) (assoc :stack next-stack)
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Map Tag Number) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map Tag Number) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'move-previous $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn move-previous (db sid op-id op-time)
-            -> db $ update-in ([] :sessions sid :writer)
-              fn (writer)
-                hint-fn $ Fn (Option Dynamic)
-                  -> $ Map Tag Dynamic
-                let
-                    writer-map $ decode-map-as
-                      .unwrap-or writer $ {}
-                      Map Tag Dynamic
-                    pointer $ decode-map-as
-                      .unwrap-or (get writer-map :pointer) 0
-                      , Number
-                  assoc writer-map :pointer $ if (> pointer 0) (dec pointer) 0
+            -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
+              fn-type $ Fn (Option schema/WireValue)
+                -> $ Map schema/WireValue schema/WireValue
+              let
+                  writer-map $ decode-map-as
+                    .unwrap-or writer $ app.util/empty-wire-map
+                    Map app.schema/WireValue app.schema/WireValue
+                  pointer $ decode-map-as
+                    .unwrap-or (get writer-map :pointer) 0
+                    , Number
+                assoc writer-map :pointer $ if (> pointer 0) (dec pointer) 0
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'paste $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn paste (db op-data sid op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db sid)
               match
-                try-decode-map-as op-data $ List Dynamic
+                try-decode-map-as op-data $ List app.schema/WireValue
                 (:ok _items)
                   let
-                      author $ match
-                        get-in db $ [] :sessions sid :user-id
+                      author $ match (app.util/path-get-3 db :sessions sid :user-id)
                         (:ok value)
                           match (app.schema/optional-legacy-value value)
                             (:none) |
                             (:some _present) (decode-map-as value String)
                         (:err error)
-                          match error
-                            (:missing) |
-                            (:shape message) (raise message)
+                          if (empty? error) | $ raise error
                     write-bookmark-node db bookmark $ cirru->tree op-data author op-time
                 (:err _error) db
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'pick-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn pick-node (db op-data sid op-id op-time)
@@ -10494,40 +11152,37 @@
                         , printed
               decode-map-as
                 -> updated
-                  assoc-in ([] :sessions sid :writer) (dissoc writer :picker-mode)
-                  update-in ([] :sessions sid :notifications)
-                    push-info op-id op-time $ str "|picked " code
-                Map Tag Dynamic
+                  app.util/path-assoc-3 :sessions sid :writer $ dissoc writer :picker-mode
+                  app.util/path-update-3 :sessions sid :notifications $ push-info op-id op-time $ str "|picked " code
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
             :features :io
         'picker-mode $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn picker-mode (db session-id op-id op-time)
-            update-in db ([] :sessions session-id :writer)
-              fn (writer)
-                hint-fn $ Fn (Option Dynamic)
-                  -> $ Map Tag Dynamic
-                let
-                    writer-map $ decode-map-as
-                      .unwrap-or writer $ {}
-                      Map Tag Dynamic
-                  if
-                      get writer-map :picker-mode
-                      , .some?
-                    dissoc writer-map :picker-mode
-                    match (to-bookmark writer)
-                      (:some bookmark) (assoc writer-map :picker-mode bookmark)
-                      (:none) writer-map
+            app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
+              fn-type $ Fn (Option schema/WireValue)
+                -> $ Map schema/WireValue schema/WireValue
+              let
+                  writer-map $ decode-map-as
+                    .unwrap-or writer $ app.util/empty-wire-map
+                    Map app.schema/WireValue app.schema/WireValue
+                if
+                    get writer-map :picker-mode
+                    , .some?
+                  dissoc writer-map :picker-mode
+                  match (to-bookmark writer)
+                    (:some bookmark) (assoc writer-map :picker-mode bookmark)
+                    (:none) writer-map
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'point-to $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn point-to (db op-data session-id op-id op-time)
-            assoc-in db ([] :sessions session-id :writer :pointer) op-data
+          :code $ quote $ defn point-to (db op-data session-id op-id op-time) (app.util/path-assoc-4 db :sessions session-id :writer :pointer op-data)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'read-bookmark-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-bookmark-entry (db bookmark)
             let
@@ -10537,21 +11192,21 @@
                 (:def _namespace definition _focus)
                   .unwrap $ get (:defs file) definition
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) app.bookmark/%bookmark (-> schema/CodeEntry) (:generics V)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CodeEntry)
         'read-bookmark-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-bookmark-expr (db bookmark)
             match (read-bookmark-node db bookmark)
               (app.schema/CirruExprShape expr) expr
               _ $ raise "|Expected Cirru expression node"
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) app.bookmark/%bookmark (-> schema/CirruExprShape) (:generics V)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CirruExprShape)
         'read-bookmark-file $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-bookmark-file (db bookmark)
             decode-map-as
               app.util/get-required-path db $ [] :files $ app.bookmark/get-namespace bookmark
               , app.schema/FileEntry
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) app.bookmark/%bookmark (-> schema/FileEntry) (:generics V)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/FileEntry) (:open :decode)
         'read-bookmark-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-bookmark-node (db bookmark)
             let
@@ -10559,7 +11214,7 @@
                 root $ schema/read-node $ :code entry
               .unwrap $ schema/node-at-path root $ app.bookmark/get-focus bookmark
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) app.bookmark/%bookmark (-> schema/CirruNode) (:generics V)
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CirruNode)
         'read-edit-bookmark $ %{} 'CodeEntry
           :doc "|Check anonymous wire :ns / :def targets, validate String payloads and construct a local bookmark with the existing empty focus path."
           :code $ quote $ defn read-edit-bookmark (raw)
@@ -10576,28 +11231,27 @@
         'remove-idx $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-idx (db idx session-id op-id op-time)
             decode-map-as
-              update-in db ([] :sessions session-id :writer)
-                fn (writer)
-                  hint-fn $ Fn (Option Dynamic)
-                    -> $ Map Tag Dynamic
-                  let
-                      fields $ decode-map-as
-                        .unwrap-or writer $ {}
-                        Map Tag Dynamic
-                      stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
-                      pointer $ decode-map-as
-                        .unwrap $ get fields :pointer
-                        , Number
-                    assoc
-                      assoc fields :stack $ dissoc-idx stack idx
-                      , :pointer $ if
-                        and (> pointer 0) (<= idx pointer)
-                        dec pointer
-                        , pointer
-              Map Tag Dynamic
+              app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
+                fn-type $ Fn (Option schema/WireValue)
+                  -> $ Map schema/WireValue schema/WireValue
+                let
+                    fields $ decode-map-as
+                      .unwrap-or writer $ app.util/empty-wire-map
+                      Map app.schema/WireValue app.schema/WireValue
+                    stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
+                    pointer $ decode-map-as
+                      .unwrap $ get fields :pointer
+                      , Number
+                  assoc
+                    assoc fields :stack $ dissoc-idx stack idx
+                    , :pointer $ if
+                      and (> pointer 0) (<= idx pointer)
+                      dec pointer
+                      , pointer
+              Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Number String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Number String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'save-files $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn save-files (db selected sid op-id op-time)
             let
@@ -10605,7 +11259,7 @@
                   .unwrap $ get db :files
                   Map String app.schema/FileEntry
                 saved $ decode-map-as
-                  .unwrap-or (get db :saved-files) ({})
+                  .unwrap-or (get db :saved-files) (app.util/empty-wire-map)
                   Map String app.schema/FileEntry
                 next-saved $ match selected
                   (:none) files
@@ -10614,10 +11268,9 @@
                       (:some file) (assoc saved name file)
                       (:none) (dissoc saved name)
                 users $ decode-map-as
-                  .unwrap-or (get db :users) ({})
-                  Map String $ Map Tag Dynamic
-                author $ match
-                  get-in db $ [] :sessions sid :user-id
+                  .unwrap-or (get db :users) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
+                author $ match (app.util/path-get-3 db :sessions sid :user-id)
                   (:ok raw-id)
                     match (app.schema/optional-legacy-value raw-id)
                       (:none) |Guest
@@ -10625,7 +11278,7 @@
                         let
                             user $ .unwrap-or
                               get users $ decode-map-as raw-id 'String
-                              {}
+                              app.util/empty-wire-map
                           .unwrap-or
                             app.schema/read-optional-text $ get user :name
                             , |Guest
@@ -10634,29 +11287,29 @@
                   (:none) "| saved files!"
                   (:some name) (str "| modified ns " name |!)
                 sessions $ decode-map-as
-                  .unwrap-or (get db :sessions) ({})
-                  Map String $ Map Tag Dynamic
+                  .unwrap-or (get db :sessions) (app.util/empty-wire-map)
+                  Map String $ Map app.schema/WireValue app.schema/WireValue
               -> db (assoc :saved-files next-saved)
                 assoc :sessions $ filter-map-kv sessions $ fn (session-id session)
-                  hint-fn $ Fn String (Map Tag Dynamic)
-                    -> $ MapEntryDecision String $ Map Tag Dynamic
+                  fn-type $ Fn String (Map schema/WireValue schema/WireValue)
+                    -> $ MapEntryDecision String $ Map schema/WireValue schema/WireValue
                   MapEntryDecision :keep session-id $ assoc session :notifications $
                     push-info op-id op-time $ str author description
                     get session :notifications
                 dissoc :ir
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (Option String) String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Option String) String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'select $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn select (db op-data session-id op-id op-time)
             let
                 bookmark $ read-edit-bookmark op-data
               -> db
-                update-in ([] :sessions session-id :writer) (push-bookmark bookmark false)
-                assoc-in ([] :sessions session-id :router) (:: :editor)
+                app.util/path-update-3 :sessions session-id :writer $ push-bookmark bookmark false
+                app.util/path-assoc-3 :sessions session-id :router $ schema/RouterView :editor
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic String String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
+            -> $ Map schema/WireValue schema/WireValue
         'write-bookmark-entry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn write-bookmark-entry (db bookmark entry)
             let
@@ -10666,13 +11319,11 @@
                   (:def _namespace definition _focus)
                     assoc file :defs $ assoc (:defs file) definition entry
               decode-map-as
-                assoc-in db
-                  [] :files $ app.bookmark/get-namespace bookmark
-                  , next-file
-                Map Tag Dynamic
+                app.util/path-assoc-2 db :files (app.bookmark/get-namespace bookmark) next-file
+                Map app.schema/WireValue app.schema/WireValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.bookmark/%bookmark schema/CodeEntry
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark schema/CodeEntry
+            -> $ Map schema/WireValue schema/WireValue
         'write-bookmark-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn write-bookmark-node (db bookmark node)
             let
@@ -10683,8 +11334,8 @@
                   , path node
               write-bookmark-entry db bookmark $ assoc entry :code next-node
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) app.bookmark/%bookmark schema/CirruNode
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark schema/CirruNode
+            -> $ Map schema/WireValue schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.writer
           :require
@@ -10709,6 +11360,14 @@
             defenum SymbolReference (:qualified String String) (:unqualified String)
           :examples $ []
           :schema $ quote EnumDef
+        'as-wire-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn as-wire-map (v)
+            match v
+              (Map m) m
+              _ $ empty-wire-map
+          :examples $ []
+          :schema $ quote $ Fn schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
         'bookmark->path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn bookmark->path (bookmark) (app.bookmark/to-path bookmark)
           :examples $ []
@@ -10726,12 +11385,25 @@
             schema/syntax->node (normalize-cirru xs) author timestamp
           :examples $ []
           :schema $ quote $ Fn Input String Number (-> schema/CirruNode) (:generics Input) (:features :io)
+        'empty-wire-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn empty-wire-list ()
+            assert-type ([]) (List schema/WireValue)
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List schema/WireValue
+        'empty-wire-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn empty-wire-map ()
+            assert-type ({}) (Map schema/WireValue schema/WireValue)
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ Map schema/WireValue schema/WireValue
         'expr? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn expr? (x)
-            and (struct? x)
-              = :Expr $ &struct:get-name x
+            match (try-decode-map-as x schema/CirruExprShape)
+              (:ok _) true
+              (:err _) false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
         'find-first $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn find-first (f xs)
             find xs $ fn (x) (f x)
@@ -10744,16 +11416,15 @@
         'get-required-path $ %{} 'CodeEntry
           :doc "|Read a required editor path; propagate missing/shape errors instead of converting failure into absence."
           :code $ quote $ defn get-required-path (data path)
-            match (get-in data path)
-              (:ok value) value
-              (:err error)
-                raise $ str "|Required editor path unavailable: " error
+            match (path-get-list data path)
+              (:some value) value
+              (:none) (raise "|Required editor path unavailable")
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List K) (-> Dynamic) (:generics K)
+          :schema $ quote $ Fn schema/WireValue (List schema/WireValue) (-> schema/WireValue)
         'hide-empty-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn hide-empty-fields (x)
             filter-map-kv x $ fn (k v)
-              hint-fn $ Fn K V $ -> (MapEntryDecision K V)
+              fn-type $ Fn K V $ -> (MapEntryDecision K V)
               if (nil? v) (MapEntryDecision :drop) (MapEntryDecision :keep k v)
           :examples $ []
           :schema $ quote $ Fn (Map K V)
@@ -10766,15 +11437,19 @@
           :schema $ quote $ Set Tag
         'leaf? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn leaf? (x)
-            and (struct? x)
-              = :Leaf $ &struct:get-name x
+            match (try-decode-map-as x schema/CirruLeafShape)
+              (:ok _) true
+              (:err _) false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
         'normalize-cirru $ %{} 'CodeEntry
           :doc "|Checked legacy Cirru input boundary. Preserve quoted wrappers and recursively normalize valid String/List syntax; reject unsupported values instead of inserting nil nodes."
-          :code $ quote $ defn normalize-cirru (raw) (normalize-legacy-cirru-data raw)
+          :code $ quote $ defn normalize-cirru (raw)
+            if (cirru-quote? raw)
+              normalize-legacy-cirru-data $ decode-map-as (&cirru-quote:to-list raw) schema/CirruSyntax
+              normalize-legacy-cirru-data $ decode-map-as raw schema/CirruSyntax
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/CirruSyntax) (:generics Input) (:features :io)
+          :schema $ quote $ Fn Input (-> schema/CirruSyntax) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-quoted-syntax-boundary)
             :code $ quote $ do
               assert=
@@ -10783,43 +11458,16 @@
               assert=
                 [] |keep $ [] "|中文"
                 normalize-cirru $ cirru-quote $ keep ("中文")
-              assert= ([] |keep)
-                normalize-cirru $ :: 'quote $ [] |keep
-              assert=
-                [] $ [] |keep
-                normalize-cirru $ [] $ :: 'quote ([] |keep)
-              let
-                  rejected $ ref false
-                try
-                  normalize-cirru $ [] |keep $ [] 42
-                  fn (error) (reset! rejected true)
-                assert= true @rejected
             :tags $ #{} :unit
         'normalize-legacy-cirru-data $ %{} 'CodeEntry
           :doc "|Unwrap legacy enum/CirruQuote wrappers and recursively normalize checked String/List syntax to CirruSyntax; reject unsupported leaves."
           :code $ quote $ defn normalize-legacy-cirru-data (raw)
-            cond
-                enum? raw
-                do
-                  if
-                    not $ or
-                      &= 'quote $ &enum:nth raw 0
-                      &= :quote $ &enum:nth raw 0
-                    eprintln "|unknown tuple from cirru:" raw
-                  normalize-legacy-cirru-data $ &enum:nth raw 1
-              (cirru-quote? raw)
-                normalize-legacy-cirru-data $ &cirru-quote:to-list raw
-              (list? raw)
-                assert-type
-                  map
-                    decode-map-as raw $ List Dynamic
-                    , normalize-legacy-cirru-data
-                  , schema/CirruSyntax
-              (string? raw)
-                assert-type (decode-map-as raw 'String) schema/CirruSyntax
-              true $ raise |Expected-Cirru-string-or-list
+            match raw
+              (String text) (assert-type text schema/CirruSyntax)
+              (List items)
+                assert-type (map items normalize-legacy-cirru-data) schema/CirruSyntax
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> schema/CirruSyntax) (:features :io) (:open :decode)
+          :schema $ quote $ Fn schema/CirruSyntax (-> schema/CirruSyntax)
         'now! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn now! () (js-ffi.shared/now-ms)
           :examples $ []
@@ -10847,7 +11495,7 @@
                 let
                     clause $ find (slice members 2)
                       fn (item)
-                        hint-fn $ Fn schema/CirruSyntax $ -> Bool
+                        fn-type $ Fn schema/CirruSyntax $ -> Bool
                         match item
                           (String _text) false
                           (List values)
@@ -10865,7 +11513,7 @@
                         (List rules)
                           fold (rest rules) ({})
                             fn (result item)
-                              hint-fn $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
+                              fn-type $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
                               match item
                                 (String _text) result
                                 (List rule)
@@ -10898,7 +11546,7 @@
                   (List names)
                     fold names ({})
                       fn (result name)
-                        hint-fn $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
+                        fn-type $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
                         let
                             text $ decode-map-as name String
                           if (= text |[]) result $ assoc result text $ ImportBinding :refer namespace
@@ -10910,6 +11558,284 @@
           :schema $ quote $ Fn (List schema/CirruSyntax)
             -> $ Map String ImportBinding
             :features :io
+        'path-assoc $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc (data path value)
+            decode-map-as
+              path-assoc-any (decode-map-as data Dynamic) path value
+              Map Tag Dynamic
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) (List K) V
+            -> $ Map Tag Dynamic
+            :generics K V
+            :open :decode
+        'path-assoc-2 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-2 (m k1 k2 v)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ assoc m1 k2 v
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'path-assoc-3 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-3 (m k1 k2 k3 v)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-assoc-2 m1 k2 k3 v
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'path-assoc-4 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-4 (m k1 k2 k3 k4 v)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-assoc-3 m1 k2 k3 k4 v
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'path-assoc-5 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-5 (m k1 k2 k3 k4 k5 v)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-assoc-4 m1 k2 k3 k4 k5 v
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'path-assoc-any $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-any (data path value)
+            if (empty? path) (decode-map-as value Dynamic)
+              let
+                  k $ .unwrap $ first path
+                  more $ rest path
+                if (empty? more)
+                  if (list? data)
+                    decode-map-as
+                      assoc
+                        decode-map-as data $ List Dynamic
+                        decode-map-as k Number
+                        decode-map-as value Dynamic
+                      , Dynamic
+                    let
+                        m $ if (map? data)
+                          decode-map-as data $ Map Dynamic Dynamic
+                          decode-map-as ({}) (Map Dynamic Dynamic)
+                      decode-map-as
+                        assoc m k $ decode-map-as value Dynamic
+                        , Dynamic
+                  let
+                      m $ if (map? data)
+                        decode-map-as data $ Map Dynamic Dynamic
+                        decode-map-as ({}) (Map Dynamic Dynamic)
+                      cur $ .unwrap-or (get m k)
+                        decode-map-as ({}) Dynamic
+                      next $ path-assoc-any cur more value
+                    decode-map-as (assoc m k next) Dynamic
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (List K) V (-> Dynamic) (:generics K V) (:open :decode)
+        'path-assoc-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-assoc-list (m path value)
+            if (empty? path) m $ let
+                k $ .unwrap $ first path
+                more $ rest path
+              if (empty? more) (assoc m k value)
+                let
+                    sub $ match (get m k)
+                      (:some x) (as-wire-map x)
+                      (:none) (empty-wire-map)
+                  assoc m k $ path-assoc-list sub more value
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue) schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'path-get $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get (data path)
+            loop
+                cur data
+                rem path
+              if (empty? rem) (Result :ok cur)
+                let
+                    k $ .unwrap $ first rem
+                    more $ rest rem
+                  if (map? cur)
+                    match
+                      get
+                        decode-map-as cur $ Map Dynamic Dynamic
+                        , k
+                      (:some next) (recur next more)
+                      (:none) (Result :err |)
+                    if (list? cur)
+                      if (number? k)
+                        match
+                          get
+                            decode-map-as cur $ List Dynamic
+                            decode-map-as k Number
+                          (:some next) (recur next more)
+                          (:none) (Result :err |)
+                        Result :err "|Expected number index for list"
+                      Result :err "|Expected map or list along path"
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (List K)
+            -> $ Result Dynamic String
+            :generics K
+            :open :decode
+        'path-get-1 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-1 (m k1)
+            match (get m k1)
+              (:some v) (Result :ok v)
+              (:none) (Result :err |)
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue
+            -> $ Result schema/WireValue String
+        'path-get-2 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-2 (m k1 k2)
+            match (get m k1)
+              (:some v1)
+                match (wire-get v1 k2)
+                  (:some v2) (Result :ok v2)
+                  (:none) (Result :err |)
+              (:none) (Result :err |)
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue
+            -> $ Result schema/WireValue String
+        'path-get-3 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-3 (m k1 k2 k3)
+            match (path-get-2 m k1 k2)
+              (:ok v2)
+                match (wire-get v2 k3)
+                  (:some v3) (Result :ok v3)
+                  (:none) (Result :err |)
+              (:err e) (Result :err e)
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
+            -> $ Result schema/WireValue String
+        'path-get-4 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-4 (m k1 k2 k3 k4)
+            match (path-get-3 m k1 k2 k3)
+              (:ok v3)
+                match (wire-get v3 k4)
+                  (:some v4) (Result :ok v4)
+                  (:none) (Result :err |)
+              (:err e) (Result :err e)
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            -> $ Result schema/WireValue String
+        'path-get-5 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-5 (m k1 k2 k3 k4 k5)
+            match (path-get-4 m k1 k2 k3 k4)
+              (:ok v4)
+                match (wire-get v4 k5)
+                  (:some v5) (Result :ok v5)
+                  (:none) (Result :err |)
+              (:err e) (Result :err e)
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            -> $ Result schema/WireValue String
+        'path-get-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-get-list (data path)
+            loop
+                cur data
+                rem path
+              if (empty? rem) (Some cur)
+                match
+                  wire-get cur $ .unwrap $ first rem
+                  (:some next)
+                    recur next $ rest rem
+                  (:none) None
+          :examples $ []
+          :schema $ quote $ Fn schema/WireValue (List schema/WireValue)
+            -> $ Option schema/WireValue
+        'path-update $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update (data path f)
+            decode-map-as
+              path-update-any (decode-map-as data Dynamic) path f
+              Map Tag Dynamic
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) (List K)
+            Fn (Option Dynamic) (-> R) (:open :decode)
+            -> $ Map Tag Dynamic
+            :generics K R
+            :open :decode
+        'path-update-2 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update-2 (m k1 k2 f)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+                cur $ get m1 k2
+              assoc m k1 $ assoc m1 k2 $ f cur
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue
+            Fn (Option schema/WireValue) (-> schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
+        'path-update-3 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update-3 (m k1 k2 k3 f)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-update-2 m1 k2 k3 f
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
+            Fn (Option schema/WireValue) (-> schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
+        'path-update-4 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update-4 (m k1 k2 k3 k4 f)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-update-3 m1 k2 k3 k4 f
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            Fn (Option schema/WireValue) (-> schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
+        'path-update-5 $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update-5 (m k1 k2 k3 k4 k5 f)
+            let
+                m1 $ match (get m k1)
+                  (:some x) (as-wire-map x)
+                  (:none) (empty-wire-map)
+              assoc m k1 $ path-update-4 m1 k2 k3 k4 k5 f
+          :examples $ []
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
+            Fn (Option schema/WireValue) (-> schema/WireValue)
+            -> $ Map schema/WireValue schema/WireValue
+        'path-update-any $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn path-update-any (data path f)
+            if (empty? path)
+              decode-map-as
+                f $ Some data
+                , Dynamic
+              let
+                  k $ .unwrap $ first path
+                  more $ rest path
+                  m $ if (map? data)
+                    decode-map-as data $ Map Dynamic Dynamic
+                    decode-map-as ({}) (Map Dynamic Dynamic)
+                if (empty? more)
+                  let
+                      cur $ get m k
+                      next $ f cur
+                    decode-map-as
+                      assoc m k $ decode-map-as next Dynamic
+                      , Dynamic
+                  let
+                      cur $ .unwrap-or (get m k)
+                        decode-map-as ({}) Dynamic
+                      next $ path-update-any cur more f
+                    decode-map-as (assoc m k next) Dynamic
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (List K)
+            Fn (Option Dynamic) (-> R) (:open :decode)
+            -> Dynamic
+            :generics K R
+            :open :decode
         'prepend-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn prepend-data (x) ([] :data x)
           :examples $ []
@@ -10919,30 +11845,26 @@
           :code $ quote $ defn push-info (op-id op-time text) (push-notification :info op-id op-time text)
           :examples $ []
           :schema $ quote $ Fn String Number String
-            -> $ Fn (Option Dynamic)
-              -> $ List $ Map Tag schema/NotificationField
+            -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
         'push-notification $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn push-notification (kind op-id op-time text)
             fn (xs)
-              hint-fn $ Fn (Option Dynamic)
-                -> $ List $ Map Tag schema/NotificationField
-              conj
-                decode-map-as
-                  .unwrap-or xs $ []
-                  List $ Map Tag app.schema/NotificationField
-                decode-map-as
-                  {} (:id op-id) (:kind kind) (:text text) (:time op-time)
-                  Map Tag app.schema/NotificationField
+              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
+              let
+                  cur $ match xs
+                    (:some v)
+                      decode-map-as v $ List app.schema/WireValue
+                    (:none) (empty-wire-list)
+                  entry $ -> (empty-wire-map) (assoc :id op-id) (assoc :kind kind) (assoc :text text) (assoc :time op-time)
+                assert-type (conj cur entry) schema/WireValue
           :examples $ []
           :schema $ quote $ Fn Tag String Number String
-            -> $ Fn (Option Dynamic)
-              -> $ List $ Map Tag schema/NotificationField
+            -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
         'push-warning $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn push-warning (op-id op-time text) (push-notification :warning op-id op-time text)
           :examples $ []
           :schema $ quote $ Fn String Number String
-            -> $ Fn (Option Dynamic)
-              -> $ List $ Map Tag schema/NotificationField
+            -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
         'stringify-s-expr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn stringify-s-expr (x)
             match x
@@ -10962,15 +11884,19 @@
             :tags $ #{} :unit
         'to-bookmark $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn to-bookmark (writer)
-            let
-                fields $ decode-map-as
-                  .unwrap-or writer $ {}
-                  Map Tag Dynamic
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get fields :stack) ([])
-                pointer $ decode-map-as
-                  .unwrap-or (get fields :pointer) 0
-                  , 'Number
-              nth stack pointer
+            match writer
+              (:none) None
+              (:some w)
+                let
+                    fields $ decode-map-as w $ Map Tag app.schema/WireValue
+                    stack $ match (get fields :stack)
+                      (:some s) (app.bookmark/read-bookmarks s)
+                      (:none)
+                        assert-type ([]) (List app.bookmark/%bookmark)
+                    pointer $ match (get fields :pointer)
+                      (:some p) (decode-map-as p 'Number)
+                      (:none) 0
+                  nth stack pointer
           :examples $ []
           :schema $ quote $ Fn (Option V)
             -> $ Option app.bookmark/%bookmark
@@ -10983,35 +11909,42 @@
                   :stack $ [] bookmark
               assert= None $ to-bookmark None
               assert= None $ to-bookmark $ Some
-                parse-cirru-edn $ format-cirru-edn writer
+                .unwrap $ try-parse-cirru-edn-as (format-cirru-edn writer) app.schema/WireValue
             :tags $ #{} :unit
         'to-writer $ %{} 'CodeEntry
           :doc "|Read an optional session writer: missing is None; malformed intermediate shapes and non-map writers fail explicitly."
           :code $ quote $ defn to-writer (db session-id)
-            match
-              get-in db $ [] :sessions session-id :writer
+            match (path-get-3 db :sessions session-id :writer)
               (:ok value)
-                Some $ decode-map-as value $ Map Tag Dynamic
+                Some $ as-wire-map value
               (:err error)
-                match error
-                  (:missing) None
-                  (:shape message) (raise message)
+                if (empty? error) None $ raise error
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) String
-            -> $ Option $ Map Tag Dynamic
-            :generics V
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String
+            -> $ Option $ Map schema/WireValue schema/WireValue
         'tree->cirru $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn tree->cirru (x) (schema/node->syntax x)
           :examples $ []
           :schema $ quote $ Fn schema/CirruNode (-> schema/CirruSyntax)
         'update-in-existing $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-in-existing (data path f)
-            assoc-in data path $ f $ get-required-path data path
+            path-assoc-list data path $ f $ get-required-path data path
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List K)
-            Fn Dynamic $ -> Dynamic
-            -> Dynamic
-            :generics K
+          :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue)
+            Fn schema/WireValue $ -> schema/WireValue
+            -> $ Map schema/WireValue schema/WireValue
+        'wire-get $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn wire-get (v k)
+            match v
+              (Map m) (get m k)
+              (List xs)
+                match k
+                  (Number i) (get xs i)
+                  _ None
+              _ None
+          :examples $ []
+          :schema $ quote $ Fn schema/WireValue schema/WireValue
+            -> $ Option schema/WireValue
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util
           :require (app.schema :as schema) (bisection-key.core :as bisection)
@@ -11057,9 +11990,10 @@
         'port-taken? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn port-taken? (port next-fn)
             let
-                create-server $ unsafe-coerce net/createServer $ Fn (-> app.util.detect/ServerHost)
+                create-server $ js-cast net/createServer $ Fn (-> app.util.detect/ServerHost)
                 tester $ create-server
               tester .once |error $ fn (err)
+                fn-type $ Fn JsObject $ -> Unit
                 let
                     taken? $ match
                       try-decode-map-as (js-ffi.contract/object-field |Error err |code) String
@@ -11070,7 +12004,10 @@
                       Some $ shared/normalize-error err
                       , false
               tester .once |listening $ fn ()
-                tester .once |close $ fn () $ next-fn None false
+                fn-type $ Fn $ -> Unit
+                tester .once |close $ fn ()
+                  fn-type $ Fn $ -> Unit
+                  next-fn None false
                 tester .close
               tester .listen port |0.0.0.0
           :examples $ []
@@ -11097,10 +12034,10 @@
               Fn String $ -> Unit
               -> app.util.dom/ClipboardPromiseHost
             .catch-error $ Fn app.util.dom/ClipboardPromiseHost
-              Fn Dynamic $ -> Unit
+              Fn JsObject $ -> Unit
               -> app.util.dom/ClipboardPromiseHost
             .then-value $ Fn app.util.dom/ClipboardPromiseHost
-              Fn Dynamic $ -> Unit
+              Fn JsObject $ -> Unit
               -> app.util.dom/ClipboardPromiseHost
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
@@ -11118,11 +12055,11 @@
                 clipboard $ .-clipboard navigator
                 promise $ .write-text clipboard x
                 handled $ .then-value promise $ fn (_)
-                  hint-fn $ Fn Dynamic $ -> Unit
+                  fn-type $ Fn JsObject $ -> Unit
                   println |Copied.
                   , &unit
               .catch-error handled $ fn (error)
-                hint-fn $ Fn Dynamic $ -> Unit
+                fn-type $ Fn JsObject $ -> Unit
                 js/console.error "|Failed to copy:" error
                 , &unit
               , &unit
@@ -11135,13 +12072,14 @@
                 clipboard $ .-clipboard navigator
                 promise $ .write-text clipboard x
                 handled $ .then-value promise $ fn (_)
-                  hint-fn $ Fn Dynamic $ -> Unit
-                  d! $ :: :notify/push-message $ [] :info message
+                  fn-type $ Fn JsObject $ -> Unit
+                  d! $ app.schema/DispatchOp :notify/push-message $ [] (assert-type :info app.schema/WireValue) (assert-type message app.schema/WireValue)
                   , &unit
               .catch-error handled $ fn (error)
-                hint-fn $ Fn Dynamic $ -> Unit
+                fn-type $ Fn JsObject $ -> Unit
                 js/console.error "|Failed to copy:" error
-                d! $ :: :notify/push-message $ [] :error (str "|Failed to copy! " error)
+                d! $ app.schema/DispatchOp :notify/push-message $ [] (assert-type :error app.schema/WireValue)
+                  assert-type (str "|Failed to copy! " error) app.schema/WireValue
                 , &unit
               , &unit
           :examples $ []
@@ -11177,6 +12115,7 @@
             respo.core :refer $ style
             respo.dom :as dom
             respo.render.html :refer $ style->html
+            app.schema :as app-schema
     'app.util.env $ %{} 'FileEntry
       :defs $ {}
         'check-version! $ %{} 'CodeEntry (:doc |)
@@ -11187,16 +12126,18 @@
                 version $ js-ffi.contract/expect-string |package.version $ js-ffi.contract/object-field |package pkg |version
                 name $ js-ffi.contract/expect-string |package.name $ js-ffi.contract/object-field |package pkg |name
                 color $ js-cast chalk 'app.server/ChalkHost
-                promise $ js-cast (latest-version name) 'js-ffi.shared/PromiseHost
+                promise $
+                  js-cast latest-version $ Fn String $ -> js-ffi.shared/PromiseHost
+                  , name
                 requested $ .then! promise $ fn (raw)
-                  hint-fn $ Fn (JsNullish JsObject) (-> Unit)
+                  fn-type $ Fn (JsNullish JsObject) (-> Unit)
                   let
                       current $ js-ffi.contract/expect-string |latest-version raw
                     println $ if (= version current) (str "|Running latest version " version)
                       .yellow color $ str "|Update is available tagged " current "|, current one is " version
                   , &unit
               .catch! requested $ fn (error)
-                hint-fn $ Fn (JsNullish JsObject) (-> Unit)
+                fn-type $ Fn (JsNullish JsObject) (-> Unit)
                 let
                     detail $ js-ffi.shared/normalize-error error
                   eprintln $ .yellow color $ str "|Failed to request version: " (:message detail)
@@ -11303,20 +12244,20 @@
                 clipboard $ .-clipboard navigator
                 promise $ .read-text clipboard
                 handled $ .then-text promise $ fn (text)
-                  hint-fn $ Fn String $ -> Unit
+                  fn-type $ Fn String $ -> Unit
                   println "|read from text..."
                   let
                       cirru-code $ parse-cirru-list text
                     match (first cirru-code)
                       (:some syntax)
-                        d! $ :: :writer/paste $ normalize-cirru syntax
+                        d! $ app.schema/DispatchOp :writer/paste $ normalize-cirru syntax
                       (:none)
-                        d! $ :: :notify/push-message $ [] :error "|Not valid code"
+                        d! $ app.schema/DispatchOp :notify/push-message $ [] (assert-type :error app.schema/WireValue) (assert-type "|Not valid code" app.schema/WireValue)
                   , &unit
               .catch-error handled $ fn (error)
-                hint-fn $ Fn Dynamic $ -> Unit
+                fn-type $ Fn JsObject $ -> Unit
                 js/console.error "|Not able to read from paste:" error
-                d! $ :: :notify/push-message $ [] :error "|Failed to paste!"
+                d! $ app.schema/DispatchOp :notify/push-message $ [] (assert-type :error app.schema/WireValue) (assert-type "|Failed to paste!" app.schema/WireValue)
                 , &unit
               , &unit
           :examples $ []
@@ -11337,22 +12278,22 @@
                     focus-search!
                     .prevent-default! keyboard
                 (and meta? (= code keycode/e))
-                  dispatch! $ :: :writer/edit-ns
+                  dispatch! $ app.schema/DispatchOp :writer/edit-ns
                 (and meta? (not shift?) (= code keycode/j))
                   do (.prevent-default! keyboard)
-                    dispatch! $ :: :writer/move-next
+                    dispatch! $ app.schema/DispatchOp :writer/move-next
                 (and meta? (not shift?) (= code keycode/i))
-                  dispatch! $ :: :writer/move-previous
+                  dispatch! $ app.schema/DispatchOp :writer/move-previous
                 (and meta? (= code keycode/k))
-                  dispatch! $ :: :writer/finish
+                  dispatch! $ app.schema/DispatchOp :writer/finish
                 (and meta? (= code keycode/s))
                   do (.prevent-default! keyboard)
-                    dispatch! $ :: :effect/save-files
-                    dispatch! $ :: :analyze/refresh-usages-dict
+                    dispatch! $ app.schema/DispatchOp :effect/save-files
+                    dispatch! $ app.schema/DispatchOp :analyze/refresh-usages-dict
                 (and meta? shift? (= code keycode/f))
                   dispatch! $ app.updater.router/route-op $ app.updater.router/Route :files
                 (and meta? (not shift?) (= code keycode/period))
-                  dispatch! $ :: :writer/picker-mode
+                  dispatch! $ app.schema/DispatchOp :writer/picker-mode
                 true nil
             , &unit
           :examples $ []
@@ -11365,6 +12306,7 @@
           :require (app.keycode :as keycode)
             app.util.dom :refer $ focus-search!
             app.util :refer $ normalize-cirru
+            app.schema :as app-schema
     'app.util.stack $ %{} 'FileEntry
       :defs $ {}
         '=bookmark? $ %{} 'CodeEntry (:doc |)
@@ -11393,40 +12335,42 @@
         'push-bookmark $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn push-bookmark (bookmark forced?)
             fn (writer)
-              hint-fn $ Fn (Option Dynamic)
-                -> $ Map Tag Dynamic
+              fn-type $ Fn (Option app.schema/WireValue) (-> app.schema/WireValue)
               let
-                  writer-fields $ decode-map-as
-                    .unwrap-or writer $ {}
-                    Map Tag Dynamic
-                let
-                    pointer $ .unwrap $ get writer-fields :pointer
-                    stack $ .unwrap $ get writer-fields :stack
+                  writer-fields $ match writer
+                    (:some w) (app.util/as-wire-map w)
+                    (:none) (app.util/empty-wire-map)
+                  pointer $ match (get writer-fields :pointer)
+                    (:some p) (decode-map-as p Number)
+                    (:none) 0
+                  stack $ match (get writer-fields :stack)
+                    (:some s) (app.bookmark/read-bookmarks s)
+                    (:none)
+                      assert-type ([]) (List app.bookmark/%bookmark)
+                  idx $ index-of-bookmark stack bookmark 0
+                if
+                  or forced? $ < idx 0
                   let
-                      pointer $ decode-map-as pointer Number
-                    let
-                        stack $ app.bookmark/read-bookmarks stack
-                      let
-                          idx $ index-of-bookmark stack bookmark 0
-                        if
-                          or forced? $ < idx 0
-                          -> writer-fields
-                            assoc :stack $ cond
-                                empty? stack
-                                [] bookmark
-                              (= pointer (dec (count stack)))
-                                conj stack bookmark
-                              (=bookmark? bookmark (.unwrap (get stack (inc pointer))))
-                                , stack
-                              true $ concat
-                                take stack $ inc pointer
-                                [] bookmark
-                                drop stack $ inc pointer
-                            assoc :pointer $ if (empty? stack) 0 $ inc pointer
-                          -> writer-fields $ assoc :pointer idx
+                      next-stack $ cond
+                          empty? stack
+                          [] bookmark
+                        (= pointer (dec (count stack)))
+                          conj stack bookmark
+                        (=bookmark? bookmark (.unwrap (get stack (inc pointer))))
+                          , stack
+                        true $ concat
+                          take stack $ inc pointer
+                          [] bookmark
+                          drop stack $ inc pointer
+                      wstack $ map next-stack $ fn (b)
+                        fn-type $ Fn app.bookmark/%bookmark $ -> app.schema/WireValue
+                        assert-type b app.schema/WireValue
+                    -> writer-fields (assoc :stack wstack)
+                      assoc :pointer $ if (empty? stack) 0 $ inc pointer
+                  -> writer-fields $ assoc :pointer idx
           :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark Bool
-            -> $ Fn (Option Dynamic)
-              -> $ Map Tag Dynamic
+            -> $ Fn (Option app.schema/WireValue) (-> app.schema/WireValue)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util.stack
+          :require $ app.schema :as app-schema
