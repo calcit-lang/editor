@@ -3,22 +3,19 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {}
-    :client $ {} (:description |) (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
+    :client $ {} (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
       :feature-policy $ {} (:io :warn) (:state :warn)
       :modules $ [] |recollect/ |respo.calcit/ |respo-ui.calcit/ |respo-message.calcit/ |cumulo-util.calcit/ |ws-edn.calcit/ |respo-feather.calcit/ |alerts.calcit/ |respo-markdown.calcit/ |bisection-key/ |gen-code/ |js-ffi/
       :type-slots $ {} $ :dispatch-op 'app.schema/DispatchOp
-    :default $ {} (:description |) (:init-fn 'app.server/main!) (:mode :js) (:reload-fn 'app.server/reload!) (:target :node)
-      :feature-policy $ {}
+    :default $ {} (:init-fn 'app.server/main!) (:mode :js) (:reload-fn 'app.server/reload!) (:target :node)
       :modules $ [] |recollect/ |cumulo-util.calcit/ |ws-edn.calcit/ |bisection-key/ |respo-markdown.calcit/ |js-ffi/
-      :type-slots $ {}
   :files $ {}
     'app.bookmark $ %{} 'FileEntry
       :defs $ {}
-        '%bookmark $ %{} 'CodeEntry (:doc |)
+        '%bookmark $ %{} 'CodeEntry
           :code $ quote $ defenum %bookmark (:impls BookmarkTrait)
             :def String String $ List String
             :ns String $ List String
-          :examples $ []
           :schema $ quote EnumDef
         'Bookmark $ %{} 'CodeEntry
           :doc "|Normalize an already local %bookmark value. Construct new local values with `app.bookmark/%bookmark :def ns-text def-text focus` or the :ns variant. Serialized or anonymous input requires checked boundary conversion before this nominal API."
@@ -26,9 +23,8 @@
             match b
               (:def ns' def' f) (%bookmark :def ns' def' f)
               (:ns ns' f) (%bookmark :ns ns' f)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> app.bookmark/%bookmark)
-        'BookmarkImpl $ %{} 'CodeEntry (:doc |)
+        'BookmarkImpl $ %{} 'CodeEntry
           :code $ quote $ defimpl %bookmark BookmarkTrait
             .get-focus $ fn (self)
               fn-type $ Fn app.bookmark/%bookmark $ -> (List String)
@@ -94,9 +90,8 @@
                   if (empty? f) None $ Some $ %bookmark :def ns' def' (butlast f)
                 (:ns ns' f)
                   if (empty? f) None $ Some $ %bookmark :ns ns' (butlast f)
-          :examples $ []
           :schema $ quote Impl
-        'BookmarkTrait $ %{} 'CodeEntry (:doc |)
+        'BookmarkTrait $ %{} 'CodeEntry
           :code $ quote $ deftrait BookmarkTrait
             .get-focus $ Fn app.bookmark/%bookmark $ -> (List String)
             .get-ns $ Fn app.bookmark/%bookmark $ -> String
@@ -109,29 +104,23 @@
             .to-path $ Fn app.bookmark/%bookmark $ -> (List app.bookmark/PathSegment)
             .preview $ Fn app.bookmark/%bookmark $ -> String
             .get-parent $ Fn app.bookmark/%bookmark $ -> (Option app.bookmark/%bookmark)
-          :examples $ []
           :schema $ quote Trait
-        'PathSegment $ %{} 'CodeEntry (:doc |)
+        'PathSegment $ %{} 'CodeEntry
           :code $ quote $ defunion PathSegment Tag String
-          :examples $ []
           :schema $ quote UnionDef
-        'get-focus $ %{} 'CodeEntry (:doc |)
+        'get-focus $ %{} 'CodeEntry
           :code $ quote $ defn get-focus (bookmark) (.get-focus bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             -> $ List String
-        'get-namespace $ %{} 'CodeEntry (:doc |)
+        'get-namespace $ %{} 'CodeEntry
           :code $ quote $ defn get-namespace (bookmark) (.get-ns bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> String)
-        'get-parent $ %{} 'CodeEntry (:doc |)
+        'get-parent $ %{} 'CodeEntry
           :code $ quote $ defn get-parent (bookmark) (.get-parent bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             -> $ Option app.bookmark/%bookmark
-        'preview $ %{} 'CodeEntry (:doc |)
+        'preview $ %{} 'CodeEntry
           :code $ quote $ defn preview (bookmark) (.preview bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> String)
         'read-bookmark $ %{} 'CodeEntry
           :doc "|Checked wire recovery: treat incoming enum names/origins as data, check exact ns/def payload arity plus String fields and String focus paths, then construct the local %bookmark. This restores local methods without trusting serialized nominal identity."
@@ -146,13 +135,11 @@
                     decode-map-as focus $ List String
                 _ $ raise |Unknown-bookmark-wire-variant
               raise |Expected-bookmark-wire-enum
-          :examples $ []
           :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input) (:open :decode)
         'read-bookmarks $ %{} 'CodeEntry
           :doc "|Check the incoming list once and recover each bookmark through read-bookmark; keep the existing wire shape while returning a closed local bookmark list."
           :code $ quote $ defn read-bookmarks (raw)
             decode-map-as raw $ List app.bookmark/%bookmark
-          :examples $ []
           :schema $ quote $ Fn Input
             -> $ List app.bookmark/%bookmark
             :generics Input
@@ -167,7 +154,7 @@
               assert= ([] |b "|中文")
                 get-focus $ .unwrap $ last restored
             :tags $ #{} :unit
-        'read-optional-bookmark $ %{} 'CodeEntry (:doc |)
+        'read-optional-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn read-optional-bookmark (raw)
             if (enum? raw)
               match raw
@@ -176,14 +163,12 @@
                 (:none) None
                 _ $ raise |Expected-optional-bookmark
               raise |Expected-optional-bookmark
-          :examples $ []
           :schema $ quote $ Fn Input
             -> $ Option app.bookmark/%bookmark
             :generics Input
             :open :decode
-        'to-path $ %{} 'CodeEntry (:doc |)
+        'to-path $ %{} 'CodeEntry
           :code $ quote $ defn to-path (bookmark) (.to-path bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             -> $ List PathSegment
           :tests $ [] $ %{} 'TestEntry (:name |typed-paths-focus-and-parent)
@@ -211,28 +196,24 @@
                     -> $ List String
                   conj focus |c
             :tags $ #{} :unit
-        'update-focus $ %{} 'CodeEntry (:doc |)
+        'update-focus $ %{} 'CodeEntry
           :code $ quote $ defn update-focus (bookmark updater) (.update-focus bookmark updater)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             Fn (List String)
               -> $ List String
             -> app.bookmark/%bookmark
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.bookmark
-          :require $ app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.bookmark $ :require (app.schema :as app-schema)
     'app.client $ %{} 'FileEntry
       :defs $ {}
-        '*connecting? $ %{} 'CodeEntry (:doc |)
+        '*connecting? $ %{} 'CodeEntry
           :code $ quote $ defref *connecting? false
-          :examples $ []
           :schema $ quote $ Ref Bool
-        '*store $ %{} 'CodeEntry (:doc |)
+        '*store $ %{} 'CodeEntry
           :code $ quote $ defref *store None
-          :examples $ []
           :schema $ quote $ Ref
             Option $ Map Tag schema/WireValue
-        'connect! $ %{} 'CodeEntry (:doc |)
+        'connect! $ %{} 'CodeEntry
           :code $ quote $ defn connect! () (js/console.info |Connecting...) (reset! *connecting? true)
             let
                 opened $ fn (event)
@@ -283,9 +264,8 @@
                 ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ assert-type ({}) (Map Tag Any)
                 ws-edn.client/ClientCallbacks :on-open (Some opened) :on-close (Some closed) :on-error None :on-data $ Some received
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
-        'detect-watching! $ %{} 'CodeEntry (:doc |)
+        'detect-watching! $ %{} 'CodeEntry
           :code $ quote $ defn detect-watching! ()
             match
               get (parse-query!) |watching
@@ -293,9 +273,8 @@
               (:some raw)
                 dispatch! $ app.updater.router/route-op $ app.updater.router/Route :watching (decode-map-as raw String)
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'dispatch! $ %{} 'CodeEntry (:doc |)
+        'dispatch! $ %{} 'CodeEntry
           :code $ quote $ defn dispatch! (op)
             when
               and config/dev? $ not=
@@ -314,15 +293,13 @@
                     render-app!
                   send-op! op
             , &unit
-          :examples $ []
           :schema $ quote $ Fn schema/DispatchOp (-> Unit) (:features :io :js-ffi :state) (:open :decode)
-        'editor-route? $ %{} 'CodeEntry (:doc |)
+        'editor-route? $ %{} 'CodeEntry
           :code $ quote $ defn editor-route? (router)
             and (enum? router)
               = :editor $ decode-map-as (&enum:nth router 0) Tag
-          :examples $ []
           :schema $ quote $ Fn Raw (-> Bool) (:generics Raw) (:open :decode)
-        'heartbeat! $ %{} 'CodeEntry (:doc |)
+        'heartbeat! $ %{} 'CodeEntry
           :code $ quote $ defn heartbeat! ()
             js/setTimeout
               fn ()
@@ -333,9 +310,8 @@
                 , &unit
               , 20000
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! ()
             when config/dev? $ calcit.js/load-console-formatter!
             println "|Running mode:" $ if config/dev? |dev |release
@@ -362,16 +338,14 @@
                 _ &unit
             println "|App started!"
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'mount-target $ %{} 'CodeEntry (:doc |)
+        'mount-target $ %{} 'CodeEntry
           :code $ quote $ defn mount-target ()
             .query-selector (js-cast js/document 'respo.dom/DomDocument) |.app
-          :examples $ []
           :schema $ quote $ Fn
             -> $ JsNullish respo.dom/DomElement
             :features :js-ffi
-        'on-store-change! $ %{} 'CodeEntry (:doc |)
+        'on-store-change! $ %{} 'CodeEntry
           :code $ quote $ defn on-store-change! (store _previous) (render-app!)
             match store
               (:some fields)
@@ -381,14 +355,13 @@
                   (:none) &unit
               (:none) &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn
             Option $ Map Tag schema/WireValue
             Option $ Map Tag schema/WireValue
             -> Unit
             :features :io :js-ffi :state
             :open :decode
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! ()
             let
                 show-tip! $ js-cast tip! $ Fn String String (-> Unit)
@@ -397,30 +370,26 @@
                 do (clear-cache!) (render-app!) (println "|Code updated.") (show-tip! |ok~ |)
                 show-tip! |error $ str build-errors
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'render-app! $ %{} 'CodeEntry (:doc |)
+        'render-app! $ %{} 'CodeEntry
           :code $ quote $ defn render-app! ()
             respo.core/render-with! (mount-target)
               fn ()
                 fn-type $ Fn $ -> respo.schema/Component
                 comp-container @updater/*states @*store
               , dispatch!
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'retry-connect! $ %{} 'CodeEntry (:doc |)
+        'retry-connect! $ %{} 'CodeEntry
           :code $ quote $ defn retry-connect! ()
             if
               and (.none? @*store) (not @*connecting?)
               connect!
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'send-op! $ %{} 'CodeEntry (:doc |)
+        'send-op! $ %{} 'CodeEntry
           :code $ quote $ defn send-op! (op) (ws-send! op)
-          :examples $ []
           :schema $ quote $ Fn schema/DispatchOp (-> Unit) (:features :js-ffi :state)
-        'simulate-login! $ %{} 'CodeEntry (:doc |)
+        'simulate-login! $ %{} 'CodeEntry
           :code $ quote $ defn simulate-login! ()
             let
                 key $ :storage-key config/site
@@ -433,7 +402,6 @@
                     (:err _err) (println "|Invalid login storage.")
                 (:none) (println "|Found no storage.")
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc "|browser side main file")
         :code $ quote $ ns app.client
@@ -451,12 +419,11 @@
             app.schema :as schema
     'app.client-updater $ %{} 'FileEntry
       :defs $ {}
-        '*states $ %{} 'CodeEntry (:doc |)
+        '*states $ %{} 'CodeEntry
           :code $ quote $ defref *states
             let
                 inner $ assoc (app.util/empty-wire-map) :cursor $ assert-type ([]) (List app.schema/WireValue)
               assoc (app.util/empty-wire-map) :states inner
-          :examples $ []
           :schema $ quote $ Ref (Map app.schema/WireValue app.schema/WireValue)
         'EventHandler $ %{} 'CodeEntry
           :doc "|Local Respo event handler type alias matching respo.calcit 0.20.9 deftype EventHandler while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
@@ -465,11 +432,9 @@
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
               :features :io :state
-          :examples $ []
         'States $ %{} 'CodeEntry
           :doc "|Local Respo states tree type alias matching respo.calcit 0.20.9 deftype States while pinned to the warning-free respo.calcit 0.20.7 dependency graph."
           :code $ quote $ deftype States respo.schema/States
-          :examples $ []
         'UiStateOp $ %{} 'CodeEntry
           :doc "|Local Respo state changes. Widget data stays open, while cursor keys and merge patch structure are checked."
           :code $ quote $ defenum UiStateOp
@@ -478,14 +443,12 @@
             :states/clear
             :manual-state/abstract
             :manual-state/draft-box
-          :examples $ []
           :schema $ quote EnumDef
-        'abstract $ %{} 'CodeEntry (:doc |)
+        'abstract $ %{} 'CodeEntry
           :code $ quote $ defn abstract (states) (app.util/path-assoc-3 states :editor :data :abstract? true)
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'apply-ui-state $ %{} 'CodeEntry (:doc |)
+        'apply-ui-state $ %{} 'CodeEntry
           :code $ quote $ defn apply-ui-state (states op)
             match op
               (:states cursor value)
@@ -520,7 +483,6 @@
                   assoc (app.util/empty-wire-map) :states inner
               (:manual-state/abstract) (abstract states)
               (:manual-state/draft-box) (draft-box states)
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) UiStateOp
             -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io
@@ -540,7 +502,6 @@
                         (String _name) (MapEntryDecision :drop)
                         (Number _index) (MapEntryDecision :drop)
                   assoc states :editor kept
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |mixed-key-editor-reset)
@@ -565,11 +526,9 @@
         'dispatch-ui! $ %{} 'CodeEntry
           :doc "|Apply a typed local UI operation to the client state."
           :code $ quote $ defn dispatch-ui! (op) (swap! *states apply-ui-state op) &unit
-          :examples $ []
           :schema $ quote $ Fn UiStateOp (-> Unit) (:features :io :state) (:open :decode)
-        'draft-box $ %{} 'CodeEntry (:doc |)
+        'draft-box $ %{} 'CodeEntry
           :code $ quote $ defn draft-box (states) (app.util/path-assoc-3 states :editor :data :draft-box? true)
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
         'read-ui-state-op $ %{} 'CodeEntry
@@ -597,7 +556,6 @@
                     Some $ UiStateOp :manual-state/draft-box
                   _ None
               , None
-          :examples $ []
           :schema $ quote $ Fn Input
             -> $ Option UiStateOp
             :generics Input
@@ -617,26 +575,23 @@
                 app.util/path-get-3 merged :panel 2 :data
               assert= None $ read-ui-state-op $ app.schema/DispatchOp :writer/finish
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.client-updater
-          :require (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.client-updater $ :require (app.util :as app-util) (app.schema :as app-schema)
     'app.client-util $ %{} 'FileEntry
       :defs $ {}
-        'UrlParseResultHost $ %{} 'CodeEntry (:doc |)
+        'UrlParseResultHost $ %{} 'CodeEntry
           :code $ quote $ deftrait UrlParseResultHost (:query 'JsObject)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :query |query
           :schema $ quote Trait
-        'coord-contains? $ %{} 'CodeEntry (:doc |)
+        'coord-contains? $ %{} 'CodeEntry
           :code $ quote $ defn coord-contains? (xs ys)
             if (empty? ys) true $ if (empty? xs) false $ if
               = (first xs) (first ys)
               recur (rest xs) (rest ys)
               , false
-          :examples $ []
           :schema $ quote $ Fn (List T) (List T) (-> Bool) (:generics T)
-        'expr-many-items? $ %{} 'CodeEntry (:doc |)
+        'expr-many-items? $ %{} 'CodeEntry
           :code $ quote $ defn expr-many-items? (node size)
             match node
               (app.schema/CirruLeafShape _leaf) false
@@ -652,7 +607,6 @@
                       match child
                         (app.schema/CirruLeafShape _child) false
                         (app.schema/CirruExprShape _child) true
-          :examples $ []
           :schema $ quote $ Fn schema/CirruNode Number (-> Bool)
         'expr? $ %{} 'CodeEntry
           :doc "|a function to detect expression,\nan expression is represented with a record with `CirruExpr`\n"
@@ -660,16 +614,14 @@
             match (try-decode-map-as x schema/CirruExprShape)
               (:ok _) true
               (:err _) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input)
-        'leaf? $ %{} 'CodeEntry (:doc |)
+        'leaf? $ %{} 'CodeEntry
           :code $ quote $ defn leaf? (x)
             match (try-decode-map-as x schema/CirruLeafShape)
               (:ok _) true
               (:err _) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input)
-        'parse-query! $ %{} 'CodeEntry (:doc |)
+        'parse-query! $ %{} 'CodeEntry
           :code $ quote $ defn parse-query! ()
             let
                 parser $ js-cast url-parse $ Fn String Bool (-> UrlParseResultHost)
@@ -677,11 +629,10 @@
               decode-map-as
                 calcit.js/to-calcit-data $ url-obj :query
                 Map String String
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Map String String
             :features :js-ffi
-        'ws-host $ %{} 'CodeEntry (:doc |)
+        'ws-host $ %{} 'CodeEntry
           :code $ quote $ defn ws-host ()
             if
               and (js-present? js/location)
@@ -704,15 +655,13 @@
                             (String s) s
                             (List xs) (str xs)
               , |ws://localhost:6001
-          :examples $ []
           :schema $ quote $ Fn (-> String) (:features :io :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.client-util
-          :require (app.config :as config) (|url-parse :default url-parse) (app.schema :as schema)
-            js-ffi.browser :refer $ location-href
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.client-util $ :require (app.config :as config) (|url-parse :default url-parse) (app.schema :as schema)
+          js-ffi.browser :refer $ location-href
     'app.comp.about $ %{} 'FileEntry
       :defs $ {}
-        'comp-about $ %{} 'CodeEntry (:doc |)
+        'comp-about $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-about ()
             div
               {} $ :class-name $ str-spaced css/global css/fullscreen css/column
@@ -742,28 +691,25 @@
                   :style $ {} (:padding "|8px 8px")
                     :color $ hsl 0 0 50
                 comp-md-block "|Calcit Editor is a syntax tree editor of [Cirru Project](http://cirru.org). Read more at [Calcit Editor](https://github.com/calcit-lang/editor).\n" $ {}
-          :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'install-commands $ %{} 'CodeEntry (:doc "|copy the commands to use")
           :code $ quote $ def install-commands "|$ npm install -g @calcit/editor\n$ ct\n"
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.about
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp <> span div pre input button img a br
-            respo.css :refer $ defstyle
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            respo-md.comp.md :refer $ comp-md-block
-            app.util.dom :refer $ copy-silently!
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.about $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp <> span div pre input button img a br
+          respo.css :refer $ defstyle
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          respo-md.comp.md :refer $ comp-md-block
+          app.util.dom :refer $ copy-silently!
     'app.comp.abstract $ %{} 'FileEntry
       :defs $ {} $ 'comp-abstract
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defcomp comp-abstract (states close-modal!)
             comp-modal close-modal! $ let
                 cursor $ decode-map-as
@@ -807,43 +753,39 @@
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     submit! d!
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
             -> respo.schema/Component
             :features :io :state
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.abstract
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp <> span div pre input button a
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            app.comp.modal :refer $ comp-modal
-            app.keycode :as keycode
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.abstract $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp <> span div pre input button a
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          app.comp.modal :refer $ comp-modal
+          app.keycode :as keycode
+          app.schema :as app-schema
     'app.comp.bookmark $ %{} 'FileEntry
       :defs $ {}
-        'DataTransferHost $ %{} 'CodeEntry (:doc |)
+        'DataTransferHost $ %{} 'CodeEntry
           :code $ quote $ deftrait DataTransferHost
             .set-data! $ Fn app.comp.bookmark/DataTransferHost String String $ -> Unit
             .get-data $ Fn app.comp.bookmark/DataTransferHost String $ -> String
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:get-data |getData) (:set-data! |setData)
           :schema $ quote Trait
-        'DragEventHost $ %{} 'CodeEntry (:doc |)
+        'DragEventHost $ %{} 'CodeEntry
           :code $ quote $ deftrait DragEventHost (:data-transfer 'app.comp.bookmark/DataTransferHost)
             .prevent-default! $ Fn app.comp.bookmark/DragEventHost $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:data-transfer |dataTransfer) (:prevent-default! |preventDefault)
           :schema $ quote Trait
-        'comp-bookmark $ %{} 'CodeEntry (:doc |)
+        'comp-bookmark $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-bookmark (bookmark idx selected?)
             div
               {}
@@ -891,16 +833,14 @@
                       {} $ :class-name css/row-middle
                       space-x 4
                       <> the-ns style-minor
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark Number Bool (-> respo.schema/Component) (:features :io :js-ffi :state)
-        'css-bookmark $ %{} 'CodeEntry (:doc |)
+        'css-bookmark $ %{} 'CodeEntry
           :code $ quote $ defstyle css-bookmark
             {} $ |$0 $ {} (:line-height |1.2em) (:padding "|4px 8px") (:cursor :pointer) (:position :relative)
               :color $ hsl 0 0 70
               :white-space :nowrap
-          :examples $ []
           :schema $ quote String
-        'drag-get-index $ %{} 'CodeEntry (:doc |)
+        'drag-get-index $ %{} 'CodeEntry
           :code $ quote $ defn drag-get-index (raw-event)
             let
                 event $ js-cast raw-event 'app.comp.bookmark/DragEventHost
@@ -913,24 +853,21 @@
                     Some index
                     , None
                 (:err _message) None
-          :examples $ []
           :schema $ quote $ Fn respo.dom/DomEvent
             -> $ Option Number
             :features :js-ffi
-        'drag-prevent-default! $ %{} 'CodeEntry (:doc |)
+        'drag-prevent-default! $ %{} 'CodeEntry
           :code $ quote $ defn drag-prevent-default! (raw-event) (.prevent-default! raw-event) &unit
-          :examples $ []
           :schema $ quote $ Fn respo.dom/DomEvent (-> Unit) (:features :js-ffi)
-        'drag-set-data! $ %{} 'CodeEntry (:doc |)
+        'drag-set-data! $ %{} 'CodeEntry
           :code $ quote $ defn drag-set-data! (raw-event idx)
             let
                 event $ js-cast raw-event 'app.comp.bookmark/DragEventHost
                 transfer $ .-data-transfer event
               .set-data! transfer |id $ str idx
               , &unit
-          :examples $ []
           :schema $ quote $ Fn respo.dom/DomEvent Number (-> Unit) (:features :js-ffi)
-        'on-pick $ %{} 'CodeEntry (:doc |)
+        'on-pick $ %{} 'CodeEntry
           :code $ quote $ defn on-pick (bookmark idx)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -945,14 +882,12 @@
                   alt? $ d! $ app.schema/DispatchOp :writer/remove-idx idx
                   true $ d! $ app.schema/DispatchOp :writer/point-to idx
               , &unit
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark Number (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'style-highlight $ %{} 'CodeEntry (:doc |)
+        'style-highlight $ %{} 'CodeEntry
           :code $ quote $ def style-highlight
             {} $ :color $ hsl 0 0 100
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-kind $ %{} 'CodeEntry (:doc |)
+        'style-kind $ %{} 'CodeEntry
           :code $ quote $ def style-kind
             {}
               :color $ hsl 340 80 60
@@ -960,34 +895,30 @@
               :font-size 12
               :margin-right 4
               :vertical-align :middle
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-main $ %{} 'CodeEntry (:doc |)
+        'style-main $ %{} 'CodeEntry
           :code $ quote $ defstyle style-main
             {} $ |& $ {} (:vertical-align :middle)
               :color $ hsl 0 0 70
-          :examples $ []
           :schema $ quote String
-        'style-minor $ %{} 'CodeEntry (:doc |)
+        'style-minor $ %{} 'CodeEntry
           :code $ quote $ defstyle style-minor
             {} $ |& $ {}
               :color $ hsl 0 0 40
               :font-size 12
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.bookmark
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.css :refer $ defstyle
-            respo.core :refer $ defcomp <> span div a
-            respo.comp.space :refer $ space-x space-y
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.bookmark $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.css :refer $ defstyle
+          respo.core :refer $ defcomp <> span div a
+          respo.comp.space :refer $ space-x space-y
+          app.schema :as app-schema
     'app.comp.changed-files $ %{} 'FileEntry
       :defs $ {}
-        'comp-changed-files $ %{} 'CodeEntry (:doc |)
+        'comp-changed-files $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-changed-files (states changed-files)
             div
               {} $ :class-name style-column
@@ -1018,53 +949,46 @@
                         :features :io :state
                       d! $ app.schema/DispatchOp :ir/reset-files
                       app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map String V) (-> respo.schema/Component) (:generics V) (:features :io :state)
-        'style-column $ %{} 'CodeEntry (:doc |)
+        'style-column $ %{} 'CodeEntry
           :code $ quote $ defstyle style-column
             {} $ |& $ {} (:overflow :auto) (:padding-top 24) (:padding-bottom 120)
-          :examples $ []
           :schema $ quote String
-        'style-nothing $ %{} 'CodeEntry (:doc |)
+        'style-nothing $ %{} 'CodeEntry
           :code $ quote $ defstyle style-nothing
             {} $ |& $ {}
               :color $ hsl 0 0 100 0.5
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.changed-files
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.css :refer $ defstyle
-            respo.core :refer $ defcomp list-> <> span div pre input button a
-            respo.comp.space :refer $ space-x space-y
-            app.client-util :as util
-            app.style :as style
-            app.comp.changed-info :refer $ comp-changed-info
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.changed-files $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.css :refer $ defstyle
+          respo.core :refer $ defcomp list-> <> span div pre input button a
+          respo.comp.space :refer $ space-x space-y
+          app.client-util :as util
+          app.style :as style
+          app.comp.changed-info :refer $ comp-changed-info
+          app.schema :as app-schema
     'app.comp.changed-info $ %{} 'FileEntry
       :defs $ {}
-        'ChangeInfo $ %{} 'CodeEntry (:doc |)
+        'ChangeInfo $ %{} 'CodeEntry
           :code $ quote $ def ChangeInfo
             defstruct :ChangeInfo (:ns Tag)
               :defs $ Map String Tag
-          :examples $ []
           :schema $ quote StructDef
-        'ChangeKind $ %{} 'CodeEntry (:doc |)
+        'ChangeKind $ %{} 'CodeEntry
           :code $ quote $ defunion ChangeKind Tag String
-          :examples $ []
           :schema $ quote UnionDef
-        'change-label $ %{} 'CodeEntry (:doc |)
+        'change-label $ %{} 'CodeEntry
           :code $ quote $ defn change-label (kind)
             match kind
               (String name) name
               (Tag namespace-kind)
                 if (= namespace-kind :ns) |ns $ raise |Unknown-change-kind
-          :examples $ []
           :schema $ quote $ Fn ChangeKind (-> String)
-        'comp-changed-info $ %{} 'CodeEntry (:doc |)
+        'comp-changed-info $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-changed-info (info ns-text)
             div
               {} $ :style style-info
@@ -1100,9 +1024,8 @@
                       -> Unit
                       :features :io :state
                     d! $ app.schema/DispatchOp :effect/save-ns ns-text
-          :examples $ []
           :schema $ quote $ Fn ChangeInfo String (-> respo.schema/Component) (:features :io :state)
-        'on-preview $ %{} 'CodeEntry (:doc |)
+        'on-preview $ %{} 'CodeEntry
           :code $ quote $ defn on-preview (ns-text kind status)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -1115,9 +1038,8 @@
                     raise |Unknown-change-kind
                 (String name)
                   d! $ app.schema/DispatchOp :writer/select $ app.schema/BookmarkTarget :def ns-text name
-          :examples $ []
           :schema $ quote $ Fn String ChangeKind Tag (-> app.client-updater/EventHandler) (:features :io :state)
-        'on-reset-def $ %{} 'CodeEntry (:doc |)
+        'on-reset-def $ %{} 'CodeEntry
           :code $ quote $ defn on-reset-def (ns-text kind)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -1131,9 +1053,8 @@
                 (String name)
                   d! $ app.schema/DispatchOp :ir/reset-at $ app.schema/BookmarkTarget :def ns-text name
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
-          :examples $ []
           :schema $ quote $ Fn String ChangeKind (-> app.client-updater/EventHandler) (:features :io :state)
-        'read-change-info $ %{} 'CodeEntry (:doc |)
+        'read-change-info $ %{} 'CodeEntry
           :code $ quote $ defn read-change-info (raw)
             let
                 fields $ decode-map-as raw $ Map Tag app.schema/WireValue
@@ -1146,7 +1067,6 @@
                   (:none)
                     assert-type ({}) (Map String Tag)
               ChangeInfo :ns ns-val :defs defs-val
-          :examples $ []
           :schema $ quote $ Fn Input (-> ChangeInfo) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |wire-changes-and-kind-union)
             :code $ quote $ let
@@ -1164,7 +1084,7 @@
               assert= ({})
                 :defs $ read-change-info $ {}
             :tags $ #{} :unit
-        'render-status $ %{} 'CodeEntry (:doc |)
+        'render-status $ %{} 'CodeEntry
           :code $ quote $ defn render-status (ns-text kind status)
             span
               {} (:style style-status-card)
@@ -1177,53 +1097,46 @@
               span
                 {} $ :class-name |is-minor
                 comp-icon :corner-up-left style-reset $ on-reset-def ns-text kind
-          :examples $ []
           :schema $ quote $ Fn String ChangeKind Tag (-> respo.schema/Element) (:features :io :state)
-        'style-defs $ %{} 'CodeEntry (:doc |)
+        'style-defs $ %{} 'CodeEntry
           :code $ quote $ def style-defs
             {} $ :padding-left 16
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-info $ %{} 'CodeEntry (:doc |)
+        'style-info $ %{} 'CodeEntry
           :code $ quote $ def style-info
             {}
               :background-color $ hsl 0 0 100 0.1
               :padding 8
               :margin-bottom 8
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-reset $ %{} 'CodeEntry (:doc |)
+        'style-reset $ %{} 'CodeEntry
           :code $ quote $ def style-reset
             {} (:text-decoration :underline) (:font-size 12)
               :color $ hsl 220 60 80 0.6
               :cursor :pointer
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-status $ %{} 'CodeEntry (:doc |)
+        'style-status $ %{} 'CodeEntry
           :code $ quote $ def style-status
             {} (:font-size 12) (:font-family "|Josefin Sans")
               :color $ hsl 160 70 40
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-status-card $ %{} 'CodeEntry (:doc |)
+        'style-status-card $ %{} 'CodeEntry
           :code $ quote $ def style-status-card
             {} $ :cursor :pointer
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.changed-info
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp list-> >> <> span div pre input button a
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            feather.core :refer $ comp-icon
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.changed-info $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp list-> >> <> span div pre input button a
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          feather.core :refer $ comp-icon
+          app.schema :as app-schema
     'app.comp.configs $ %{} 'FileEntry
       :defs $ {}
-        'comp-configs $ %{} 'CodeEntry (:doc |)
+        'comp-configs $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-configs (states configs entries)
             let
                 version $ config-text configs :version
@@ -1302,12 +1215,11 @@
                 .render modules-plugin
                 .render init-fn-plugin
                 .render reload-fn-plugin
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map Tag app.schema/WireValue)
             Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :js-ffi :state
-        'comp-entries $ %{} 'CodeEntry (:doc |)
+        'comp-entries $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-entries (states entries)
             let
                 plugin $ use-prompt (>> states :entries-code)
@@ -1337,20 +1249,18 @@
                       , &unit
                     , &unit
                 .render plugin
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States
             Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :js-ffi :state
             :open :decode
-        'config-text $ %{} 'CodeEntry (:doc |)
+        'config-text $ %{} 'CodeEntry
           :code $ quote $ defn config-text (configs key)
             .unwrap-or
               app.schema/read-optional-text $ get configs key
               , |
-          :examples $ []
           :schema $ quote $ Fn (Map Tag V) Tag (-> String) (:generics V)
-        'parse-modules $ %{} 'CodeEntry (:doc |)
+        'parse-modules $ %{} 'CodeEntry
           :code $ quote $ defn parse-modules (text)
             filter-not
               mapcat (split-lines text)
@@ -1360,42 +1270,37 @@
                     split (&str:replace line "|\t" "| ") "| "
                     , trim
               , blank?
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
           :tests $ [] $ %{} 'TestEntry (:name |module-lines-and-whitespace)
             :code $ quote $ assert= ([] |one/ |two/ |three/) (parse-modules "|  one/\n two/\tthree/\n")
             :tags $ #{} :unit
-        'render-field $ %{} 'CodeEntry (:doc |)
+        'render-field $ %{} 'CodeEntry
           :code $ quote $ defn render-field (value)
             <>
               if (blank? value) |- value
               str-spaced css/font-code style-value
-          :examples $ []
           :schema $ quote $ Fn String (-> respo.schema/Element)
-        'render-label $ %{} 'CodeEntry (:doc |)
+        'render-label $ %{} 'CodeEntry
           :code $ quote $ defn render-label (title) (<> title css/font-fancy)
-          :examples $ []
           :schema $ quote $ Fn String (-> respo.schema/Element)
-        'style-value $ %{} 'CodeEntry (:doc |)
+        'style-value $ %{} 'CodeEntry
           :code $ quote $ defstyle style-value
             {} $ |& $ {} (:cursor :pointer)
               :color $ hsl 200 90 80
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.configs
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> <> span div a pre code button
-            respo.comp.space :refer $ space-x space-y
-            cirru-edn.core :as cirru-edn
-            respo-alerts.core :refer $ use-prompt
-            app.style :as style
-            respo.css :refer $ defstyle
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.configs $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> <> span div a pre code button
+          respo.comp.space :refer $ space-x space-y
+          cirru-edn.core :as cirru-edn
+          respo-alerts.core :refer $ use-prompt
+          app.style :as style
+          respo.css :refer $ defstyle
+          app.schema :as app-schema
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'comp-container $ %{} 'CodeEntry (:doc "|respo UI main entry")
@@ -1536,61 +1441,56 @@
                     comp-messages $ decode-map-as
                       .unwrap-or (get session :notifications) (app.util/empty-wire-list)
                       List $ Map Tag app.schema/NotificationField
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
             Option $ Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :js-ffi :state
-        'read-route $ %{} 'CodeEntry (:doc |)
+        'read-route $ %{} 'CodeEntry
           :code $ quote $ defn read-route (value)
             match (try-decode-map-as value app.schema/RouterPayload)
               (:ok rp) rp
               (:err _e) (app.schema/RouterPayload :login)
-          :examples $ []
           :schema $ quote $ Fn app.schema/WireValue (-> app.schema/RouterPayload)
-        'style-container $ %{} 'CodeEntry (:doc |)
+        'style-container $ %{} 'CodeEntry
           :code $ quote $ defstyle style-container
             {} $ |& $ {} (:background-color :black) (:color :white)
-          :examples $ []
           :schema $ quote String
-        'style-inspector $ %{} 'CodeEntry (:doc |)
+        'style-inspector $ %{} 'CodeEntry
           :code $ quote $ def style-inspector
             {} (:bottom 40) (:left 0) (:max-width |100%)
               :background-color $ hsl 0 0 50
               :color :black
               :opacity 1
               :z-index 100
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.container
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> <> div span
-            respo.css :refer $ defstyle
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.comp.header :refer $ comp-header
-            app.comp.profile :refer $ comp-profile
-            app.comp.login :refer $ comp-login
-            app.comp.page-files :refer $ comp-page-files
-            app.comp.page-editor :refer $ comp-page-editor
-            app.comp.page-members :refer $ comp-page-members
-            app.comp.search :refer $ comp-search
-            app.comp.messages :refer $ comp-messages
-            app.comp.watching :refer $ comp-watching
-            app.comp.about :refer $ comp-about
-            app.comp.configs :refer $ comp-configs
-            app.config :refer $ dev?
-            app.comp.about :as about
-            app.comp.graph :refer $ comp-deps-graph
-            app.schema :as app-schema
-            app.util :as app-util
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.container $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> <> div span
+          respo.css :refer $ defstyle
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.comp.header :refer $ comp-header
+          app.comp.profile :refer $ comp-profile
+          app.comp.login :refer $ comp-login
+          app.comp.page-files :refer $ comp-page-files
+          app.comp.page-editor :refer $ comp-page-editor
+          app.comp.page-members :refer $ comp-page-members
+          app.comp.search :refer $ comp-search
+          app.comp.messages :refer $ comp-messages
+          app.comp.watching :refer $ comp-watching
+          app.comp.about :refer $ comp-about
+          app.comp.configs :refer $ comp-configs
+          app.config :refer $ dev?
+          app.comp.about :as about
+          app.comp.graph :refer $ comp-deps-graph
+          app.schema :as app-schema
+          app.util :as app-util
     'app.comp.draft-box $ %{} 'FileEntry
       :defs $ {}
-        'comp-draft-box $ %{} 'CodeEntry (:doc |)
+        'comp-draft-box $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-draft-box (states expr focus close-modal!)
             let
                 cursor $ respo.core/state-cursor states
@@ -1655,14 +1555,13 @@
                           :on-click $ on-submit expression? state cursor close-modal! false
                         button $ {} (:class-name style/button) (:inner-text |Submit)
                           :on-click $ on-submit expression? state cursor close-modal! true
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String)
             Fn
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
             -> respo.schema/Component
             :features :io :js-ffi :state
-        'css-draft-area $ %{} 'CodeEntry (:doc |)
+        'css-draft-area $ %{} 'CodeEntry
           :code $ quote $ defstyle css-draft-area
             {} $ |$0 $ {}
               :background-color $ hsl 0 0 100 0.2
@@ -1677,9 +1576,8 @@
               :padding 8
               :min-width 800
               :vertical-align :top
-          :examples $ []
           :schema $ quote String
-        'css-text $ %{} 'CodeEntry (:doc |)
+        'css-text $ %{} 'CodeEntry
           :code $ quote $ defstyle css-text
             {} $ |$0 $ {} (:font-family ui/font-code) (:color :white) (:padding "|8px 8px") (:height 60) (:display :block) (:width |100%)
               :background-color $ hsl 0 0 100 0.2
@@ -1689,14 +1587,12 @@
               :padding 8
               :min-width 800
               :vetical-align :top
-          :examples $ []
           :schema $ quote String
-        'css-wrong $ %{} 'CodeEntry (:doc |)
+        'css-wrong $ %{} 'CodeEntry
           :code $ quote $ defstyle css-wrong
             {} $ |$0 $ {} (:color :red) (:font-size 24) (:font-weight 100) (:font-family "|Josefin Sans") (:cursor :pointer)
-          :examples $ []
           :schema $ quote String
-        'draft-text $ %{} 'CodeEntry (:doc |)
+        'draft-text $ %{} 'CodeEntry
           :code $ quote $ defn draft-text (node)
             match node
               (app.schema/CirruExprShape expr)
@@ -1704,9 +1600,8 @@
                   [] $ app.schema/expr->syntax expr
                   , false
               (app.schema/CirruLeafShape leaf) (:text leaf)
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruNode (-> String)
-        'on-submit $ %{} 'CodeEntry (:doc |)
+        'on-submit $ %{} 'CodeEntry
           :code $ quote $ defn on-submit (expression? text cursor close-modal! close?)
             fn (_event dispatch!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -1714,13 +1609,12 @@
                 -> Unit
               submit-draft! expression? text cursor close-modal! close? dispatch!
               , &unit
-          :examples $ []
           :schema $ quote $ Fn Bool String (List respo.schema/CoordKey)
             Fn
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
             , Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'parse-draft-expression $ %{} 'CodeEntry (:doc |)
+        'parse-draft-expression $ %{} 'CodeEntry
           :code $ quote $ defn parse-draft-expression (text)
             let
                 forms $ decode-map-as (parse-cirru-list text)
@@ -1729,7 +1623,6 @@
                 not= 1 $ .len forms
                 raise "|Draft requires exactly one Cirru expression; other forms were not saved."
                 .unwrap $ first forms
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List app.schema/CirruSyntax
           :tests $ [] $ %{} 'TestEntry (:name |one-expression-roundtrip-and-empty-draft-state)
@@ -1748,15 +1641,14 @@
                 do (parse-draft-expression "|a\nb") false
                 fn (_error) true
             :tags $ #{} :unit
-        'read-draft-state $ %{} 'CodeEntry (:doc |)
+        'read-draft-state $ %{} 'CodeEntry
           :code $ quote $ defn read-draft-state (states node)
             match
               app.schema/read-optional-text $ app.schema/map-field states :data
               (:none) (draft-text node)
               (:some text) text
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (-> String)
-        'style-mode $ %{} 'CodeEntry (:doc |)
+        'style-mode $ %{} 'CodeEntry
           :code $ quote $ def style-mode
             {}
               :color $ hsl 0 0 100 0.6
@@ -1764,19 +1656,16 @@
               :padding "|0 8px"
               :font-size 12
               :border-radius |4px
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-original $ %{} 'CodeEntry (:doc |)
+        'style-original $ %{} 'CodeEntry
           :code $ quote $ def style-original
             {} (:max-height 240) (:overflow :auto)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-toolbar $ %{} 'CodeEntry (:doc |)
+        'style-toolbar $ %{} 'CodeEntry
           :code $ quote $ defstyle style-toolbar
             {} $ |& $ {} (:justify-content :flex-end)
-          :examples $ []
           :schema $ quote String
-        'submit-draft! $ %{} 'CodeEntry (:doc |)
+        'submit-draft! $ %{} 'CodeEntry
           :code $ quote $ defn submit-draft! (expression? text cursor close-modal! close? dispatch!)
             if expression?
               dispatch! $ app.schema/DispatchOp :ir/draft-expr $ parse-draft-expression text
@@ -1786,7 +1675,6 @@
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
               close-modal! dispatch!
             , &unit
-          :examples $ []
           :schema $ quote $ Fn Bool String (List respo.schema/CoordKey)
             Fn
               Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -1795,23 +1683,22 @@
               Fn *dispatch-op (-> Unit) (:features :io :state)
               -> Unit
               :features :io :js-ffi :state
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.draft-box
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp <> span div textarea pre button a
-            respo.css :refer $ defstyle
-            respo.comp.space :refer $ space-x space-y
-            app.comp.modal :refer $ comp-modal
-            app.style :as style
-            app.util :refer $ tree->cirru now! expr?
-            app.keycode :as keycode
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.draft-box $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp <> span div textarea pre button a
+          respo.css :refer $ defstyle
+          respo.comp.space :refer $ space-x space-y
+          app.comp.modal :refer $ comp-modal
+          app.style :as style
+          app.util :refer $ tree->cirru now! expr?
+          app.keycode :as keycode
+          app.schema :as app-schema
     'app.comp.expr $ %{} 'FileEntry
       :defs $ {}
-        'comp-expr $ %{} 'CodeEntry (:doc |)
+        'comp-expr $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-expr
             states expr focus coord others tail? layout-mode readonly? picker-mode? theme depth
             let
@@ -1885,11 +1772,10 @@
                         conj result $ assert-type ([] k rendered) (Tuple String respo.schema/Component)
                         rest children
                         , mode
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruExprShape (List String) (List String)
             Set $ List String
             , Bool Tag Bool Bool Tag Number (-> respo.schema/Component) (:features :io :js-ffi :state)
-        'on-keydown $ %{} 'CodeEntry (:doc |)
+        'on-keydown $ %{} 'CodeEntry
           :code $ quote $ defn on-keydown (coord expr picker-mode?)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -2001,35 +1887,32 @@
                     ; println |Keydown $ :key-code e
                     on-window-keydown event d!
               , &unit
-          :examples $ []
           :schema $ quote $ Fn (List String) app.schema/CirruExprShape Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'style-expr $ %{} 'CodeEntry (:doc |)
+        'style-expr $ %{} 'CodeEntry
           :code $ quote $ defstyle style-expr
             {}
               |& $ {}
               |&.cirru-focused $ {} $ :animation "|border-blinking 1s ease infinite normal"
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.expr
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp list-> >> <> span div a
-            respo.comp.space :refer $ space-x space-y
-            app.keycode :as keycode
-            app.comp.leaf :refer $ comp-leaf
-            app.client-util :refer $ coord-contains? leaf? expr? expr-many-items?
-            app.util.shortcuts :refer $ on-window-keydown on-paste!
-            app.theme :refer $ decide-expr-theme base-style-expr
-            app.util :refer $ tree->cirru
-            app.util.dom :refer $ do-copy-logics!
-            bisection-key.util :refer $ get-min-key get-max-key
-            app.schema :refer $ CirruLeaf CirruExpr
-            respo.css :refer $ defstyle
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.expr $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp list-> >> <> span div a
+          respo.comp.space :refer $ space-x space-y
+          app.keycode :as keycode
+          app.comp.leaf :refer $ comp-leaf
+          app.client-util :refer $ coord-contains? leaf? expr? expr-many-items?
+          app.util.shortcuts :refer $ on-window-keydown on-paste!
+          app.theme :refer $ decide-expr-theme base-style-expr
+          app.util :refer $ tree->cirru
+          app.util.dom :refer $ do-copy-logics!
+          bisection-key.util :refer $ get-min-key get-max-key
+          app.schema :refer $ CirruLeaf CirruExpr
+          respo.css :refer $ defstyle
     'app.comp.file-replacer $ %{} 'FileEntry
       :defs $ {} $ 'comp-file-replacer
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defcomp comp-file-replacer (states file templates)
             let
                 cursor $ respo.core/state-cursor states
@@ -2065,27 +1948,24 @@
                             d! $ app.schema/DispatchOp :ir/replace-file $ :source-view imported
                         app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor None
                         d! $ app.schema/DispatchOp :writer/draft-ns None
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/FileEntry (Map Tag String) (-> respo.schema/Component) (:features :io :state)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.file-replacer
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> <> span div pre input button a textarea
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            app.comp.modal :refer $ comp-modal
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.file-replacer $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> <> span div pre input button a textarea
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          app.comp.modal :refer $ comp-modal
+          app.schema :as app-schema
     'app.comp.gen-code-box $ %{} 'FileEntry
       :defs $ {}
-        '%gen-code-box-action $ %{} 'CodeEntry (:doc |)
+        '%gen-code-box-action $ %{} 'CodeEntry
           :code $ quote $ def %gen-code-box-action %gen-code-box-action0
-          :examples $ []
           :schema $ quote EnumDef
-        '%gen-code-box-action0 $ %{} 'CodeEntry (:doc |)
+        '%gen-code-box-action0 $ %{} 'CodeEntry
           :code $ quote $ def %gen-code-box-action0
             defenum %gen-code-box-action0 (:impls GenCodeBoxActionTrait)
               :plugin
@@ -2096,13 +1976,11 @@
                 Fn
                   Fn *dispatch-op $ -> Unit
                   -> Unit
-          :examples $ []
           :schema $ quote EnumDef
-        'CodeBoxState $ %{} 'CodeEntry (:doc |)
+        'CodeBoxState $ %{} 'CodeEntry
           :code $ quote $ defstruct CodeBoxState (:show? Bool)
-          :examples $ []
           :schema $ quote StructDef
-        'GenCodeBoxActionImpl $ %{} 'CodeEntry (:doc |)
+        'GenCodeBoxActionImpl $ %{} 'CodeEntry
           :code $ quote $ defimpl %gen-code-box-action0 GenCodeBoxActionTrait
             .render $ fn (self)
               fn-type $ Fn app.comp.gen-code-box/%gen-code-box-action0 $ -> (Option respo.schema/Component)
@@ -2123,9 +2001,8 @@
               match self $
                 :plugin render open reset-state
                 reset-state d!
-          :examples $ []
           :schema $ quote Impl
-        'GenCodeBoxActionTrait $ %{} 'CodeEntry (:doc |)
+        'GenCodeBoxActionTrait $ %{} 'CodeEntry
           :code $ quote $ deftrait GenCodeBoxActionTrait
             .render $ Fn app.comp.gen-code-box/%gen-code-box-action0 $ -> (Option respo.schema/Component)
             .open $ Fn app.comp.gen-code-box/%gen-code-box-action0
@@ -2134,33 +2011,28 @@
             .reset-state $ Fn app.comp.gen-code-box/%gen-code-box-action0
               Fn *dispatch-op $ -> Unit
               -> Unit
-          :examples $ []
           :schema $ quote Trait
-        'open-gen-code-box! $ %{} 'CodeEntry (:doc |)
+        'open-gen-code-box! $ %{} 'CodeEntry
           :code $ quote $ defn open-gen-code-box! (plugin d!) (.open plugin d!)
-          :examples $ []
           :schema $ quote $ Fn app.comp.gen-code-box/%gen-code-box-action
             Fn *dispatch-op $ -> Unit
             -> Unit
-        'render-gen-code-box $ %{} 'CodeEntry (:doc |)
+        'render-gen-code-box $ %{} 'CodeEntry
           :code $ quote $ defn render-gen-code-box (plugin) (.render plugin)
-          :examples $ []
           :schema $ quote $ Fn app.comp.gen-code-box/%gen-code-box-action
             -> $ Option respo.schema/Component
-        'reset-gen-code-box! $ %{} 'CodeEntry (:doc |)
+        'reset-gen-code-box! $ %{} 'CodeEntry
           :code $ quote $ defn reset-gen-code-box! (plugin d!) (.reset-state plugin d!)
-          :examples $ []
           :schema $ quote $ Fn app.comp.gen-code-box/%gen-code-box-action
             Fn *dispatch-op $ -> Unit
             -> Unit
-        'style-panel $ %{} 'CodeEntry (:doc |)
+        'style-panel $ %{} 'CodeEntry
           :code $ quote $ defstyle style-panel
             {} $ |& $ {} (:width 600)
               :background-color $ hsl 0 0 100
               :border-radius |6px
-          :examples $ []
           :schema $ quote String
-        'use-gen-code-box $ %{} 'CodeEntry (:doc |)
+        'use-gen-code-box $ %{} 'CodeEntry
           :code $ quote $ defn use-gen-code-box (states expr focus)
             let
                 cursor $ decode-map-as
@@ -2245,41 +2117,37 @@
                     Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
                   .reset-state plugin-code-gen $ adapt-d! d!
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruNode (List String) (-> app.comp.gen-code-box/%gen-code-box-action) (:features :io :js-ffi :state) (:open :decode)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.gen-code-box
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp <> >> span div textarea pre button a
-            respo.css :refer $ defstyle
-            respo.comp.space :refer $ space-x space-y
-            app.comp.modal :refer $ comp-modal
-            app.style :as style
-            app.util :refer $ tree->cirru now! expr?
-            app.keycode :as keycode
-            gen-code.core :refer $ use-gen-code
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.gen-code-box $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp <> >> span div textarea pre button a
+          respo.css :refer $ defstyle
+          respo.comp.space :refer $ space-x space-y
+          app.comp.modal :refer $ comp-modal
+          app.style :as style
+          app.util :refer $ tree->cirru now! expr?
+          app.keycode :as keycode
+          gen-code.core :refer $ use-gen-code
+          app.schema :as app-schema
     'app.comp.graph $ %{} 'FileEntry
       :defs $ {}
-        'GraphElementHost $ %{} 'CodeEntry (:doc |)
+        'GraphElementHost $ %{} 'CodeEntry
           :code $ quote $ deftrait GraphElementHost (:style 'app.comp.graph/GraphStyleHost)
             .query-selector $ Fn app.comp.graph/GraphElementHost String $ -> (JsNullish app.comp.graph/GraphElementHost)
             .scroll-into-view $ Fn app.comp.graph/GraphElementHost $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:query-selector |querySelector) (:scroll-into-view |scrollIntoView)
           :schema $ quote Trait
-        'GraphStyleHost $ %{} 'CodeEntry (:doc |)
+        'GraphStyleHost $ %{} 'CodeEntry
           :code $ quote $ deftrait GraphStyleHost (:opacity 'String) (:background-color 'String) (:padding 'String) (:transition-duration 'String)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:background-color |backgroundColor) (:transition-duration |transitionDuration)
             :writable $ #{} :background-color :opacity :padding :transition-duration
           :schema $ quote Trait
-        'comp-deps-graph $ %{} 'CodeEntry (:doc |)
+        'comp-deps-graph $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-deps-graph (states pkg configs entries deps-dict writer)
             let
                 init-fn $ .unwrap-or
@@ -2356,14 +2224,13 @@
                       :class-name style-def-entry
                     .render plugin-entries
                   comp-entry-deps selected-ns selected-def deps-dict pkg $ []
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States String (Map Tag app.schema/WireValue) (Map String app.schema/WireValue)
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
             Map Tag app.schema/WireValue
             -> respo.schema/Component
             :features :io :state
             :open :decode
-        'comp-entry-deps $ %{} 'CodeEntry (:doc |)
+        'comp-entry-deps $ %{} 'CodeEntry
           :code $ quote $ defn comp-entry-deps (that-ns that-def deps-dict pkg footprints)
             let
                 entry $ app.schema/DependencyKey :def that-ns that-def
@@ -2423,11 +2290,10 @@
                               div ({})
                                 <> $ str "|Unknown data: " item
                     , None
-          :examples $ []
           :schema $ quote $ Fn String String
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
             , String (List app.schema/DependencyKey) (-> respo.schema/Element) (:features :state)
-        'distinct-entry-configs $ %{} 'CodeEntry (:doc |)
+        'distinct-entry-configs $ %{} 'CodeEntry
           :code $ quote $ defn distinct-entry-configs (entries)
             reduce (&map:vals entries)
               assert-type ([]) (List app.schema/WireValue)
@@ -2436,7 +2302,6 @@
                 if
                   any? seen $ fn (previous) (&= previous value)
                   , seen $ conj seen value
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/WireValue)
             -> $ List app.schema/WireValue
             :open :decode
@@ -2460,7 +2325,7 @@
                 assert= true $ any? items $ fn (item) (&= item a)
                 assert= true $ any? items $ fn (item) (&= item b)
               :tags $ #{} :unit
-        'effect-navigate $ %{} 'CodeEntry (:doc |)
+        'effect-navigate $ %{} 'CodeEntry
           :code $ quote $ defeffect effect-navigate (bookmark) (action el at?)
             if (= action :mount)
               match (app.bookmark/read-optional-bookmark bookmark)
@@ -2494,14 +2359,12 @@
                     (:ns _ns _coord) &unit
                 (:none) &unit
               , &unit
-          :examples $ []
           :schema $ quote $ Fn (Option app.bookmark/%bookmark) (-> respo.schema/Effect) (:features :js-ffi)
-        'gen-def-id $ %{} 'CodeEntry (:doc |)
+        'gen-def-id $ %{} 'CodeEntry
           :code $ quote $ defn gen-def-id (that-ns that-def)
             -> (str |def__ that-ns |__ that-def) (&str:replace |. |_DOT_) (&str:replace |! |_EXP_) (&str:replace |# |_SHA_) (&str:replace |* |_STAR_) (&str:replace |? |_QUE_) (&str:replace |% |_PCT_)
-          :examples $ []
           :schema $ quote $ Fn String String (-> String)
-        'style-def $ %{} 'CodeEntry (:doc |)
+        'style-def $ %{} 'CodeEntry
           :code $ quote $ defstyle style-def
             {} $ |& $ {} (:white-space :pre)
               :color $ hsl 0 0 100
@@ -2510,24 +2373,21 @@
               ; :transition-duration |400ms
               ; :transition-property |background-color
               :border-radius |8px
-          :examples $ []
           :schema $ quote String
-        'style-def-entry $ %{} 'CodeEntry (:doc |)
+        'style-def-entry $ %{} 'CodeEntry
           :code $ quote $ defstyle style-def-entry
             {}
               |& $ {} (:cursor :pointer)
                 :color $ hsl 0 0 80
               |&:hover $ {} $ :color (hsl 0 0 100)
-          :examples $ []
           :schema $ quote String
-        'style-def-ns $ %{} 'CodeEntry (:doc |)
+        'style-def-ns $ %{} 'CodeEntry
           :code $ quote $ defstyle style-def-ns
             {}
               |& $ {} (:top 0) (:position :sticky) (:opacity 0.6) (:margin-right |12px)
               |&:hover $ {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'style-deps-area $ %{} 'CodeEntry (:doc |)
+        'style-deps-area $ %{} 'CodeEntry
           :code $ quote $ defstyle style-deps-area
             {}
               |& $ {} (:max-height |96vh) (:overflow :auto)
@@ -2539,9 +2399,8 @@
                 :transition |300ms
                 :transition-property |border-color
               |&:hover $ {} $ :border-color (hsl 0 0 100 0.5)
-          :examples $ []
           :schema $ quote String
-        'style-entry $ %{} 'CodeEntry (:doc |)
+        'style-entry $ %{} 'CodeEntry
           :code $ quote $ defstyle style-entry
             {} $ |& $ {}
               ; :border-left $ str "|1px solid " $ hsl 0 0 90 0.4
@@ -2549,22 +2408,19 @@
               :margin-left |8px
               :border-radius |8px
               ; :box-shadow "|0 0 2px #888"
-          :examples $ []
           :schema $ quote String
-        'style-ns $ %{} 'CodeEntry (:doc |)
+        'style-ns $ %{} 'CodeEntry
           :code $ quote $ defstyle style-ns
             {} $ |& $ {} (:font-size 12) (:vertical-align :middle) (; :margin-left 8) (:white-space :nowrap)
               :color $ hsl 0 0 50
               :line-height |12px
               :margin-bottom 4
-          :examples $ []
           :schema $ quote String
-        'style-ns-pad $ %{} 'CodeEntry (:doc |)
+        'style-ns-pad $ %{} 'CodeEntry
           :code $ quote $ defstyle style-ns-pad
             {} $ |& $ {} (:margin-left 8)
-          :examples $ []
           :schema $ quote String
-        'style-recur $ %{} 'CodeEntry (:doc |)
+        'style-recur $ %{} 'CodeEntry
           :code $ quote $ defstyle style-recur
             {} $ |& $ {}
               :color $ hsl 0 0 60
@@ -2572,24 +2428,22 @@
               :background-color $ hsl 300 10 100 0.2
               :margin "|2px 8px"
               :padding "|0 8px"
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.graph
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> <> div span create-element keyed-> keyed-component keyed-element defeffect memo-comp-by
-            respo.css :refer $ defstyle
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.config :refer $ dev?
-            respo-alerts.core :refer $ use-alert use-prompt use-confirm use-modal-menu
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.graph $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> <> div span create-element keyed-> keyed-component keyed-element defeffect memo-comp-by
+          respo.css :refer $ defstyle
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.config :refer $ dev?
+          respo-alerts.core :refer $ use-alert use-prompt use-confirm use-modal-menu
+          app.schema :as app-schema
     'app.comp.header $ %{} 'FileEntry
       :defs $ {}
-        'comp-header $ %{} 'CodeEntry (:doc |)
+        'comp-header $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-header (states router-name logged-in? stats)
             let
                 broadcast-plugin $ use-prompt (>> states :broadcast)
@@ -2640,9 +2494,8 @@
                     , :profile router-name $ fn (e d!)
                       d! $ app.updater.router/route-op $ app.updater.router/Route :profile
                 .render broadcast-plugin
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States Tag Bool (Map Tag app.schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'css-entry $ %{} 'CodeEntry (:doc |)
+        'css-entry $ %{} 'CodeEntry
           :code $ quote $ defstyle css-entry
             {}
               |$0 $ {} (:cursor :pointer) (:padding "|0 12px")
@@ -2651,17 +2504,15 @@
                 :vertical-align :middle
               |&:hover $ {} $ :color (hsl 0 0 100 0.7)
               |&:active $ {} $ :transform "|scale(1.02)"
-          :examples $ []
           :schema $ quote String
-        'render-entry $ %{} 'CodeEntry (:doc |)
+        'render-entry $ %{} 'CodeEntry
           :code $ quote $ defn render-entry (page-name this-page router-name on-click)
             div
               {} (:class-name css-entry) (:on-click on-click)
                 :style $ if (= this-page router-name) style-highlight $ {}
               <> page-name
-          :examples $ []
           :schema $ quote $ Fn String Tag Tag app.client-updater/EventHandler (-> respo.schema/Element)
-        'style-header $ %{} 'CodeEntry (:doc |)
+        'style-header $ %{} 'CodeEntry
           :code $ quote $ defstyle style-header
             {}
               |$0 $ {} (:height 30) (:justify-content :space-between) (:padding "|0 16px") (:font-size 15) (:line-height |18px) (:color :white) (:font-weight 300) (:position :fixed) (:top 0) (:right 0) (:z-index 100) (:transition-duration |240ms) (; :opacity 0.1)
@@ -2670,39 +2521,34 @@
               "|$0 > *" $ {} (:opacity 0.5) (:transition-duration |240ms)
               |$0:hover $ {} $ :opacity 1
               "|$0:hover > *" $ {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'style-highlight $ %{} 'CodeEntry (:doc |)
+        'style-highlight $ %{} 'CodeEntry
           :code $ quote $ def style-highlight
             {} $ :color $ hsl 0 0 100
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-link $ %{} 'CodeEntry (:doc |)
+        'style-link $ %{} 'CodeEntry
           :code $ quote $ def style-link
             {} (:font-size 14) (:font-weight 100)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.header
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.css :refer $ defstyle
-            respo.core :refer $ defcomp >> <> span div a
-            respo.comp.space :refer $ space-x space-y
-            app.util.dom :refer $ focus-search!
-            feather.core :refer $ comp-icon
-            respo-alerts.core :refer $ use-prompt
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.header $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.css :refer $ defstyle
+          respo.core :refer $ defcomp >> <> span div a
+          respo.comp.space :refer $ space-x space-y
+          app.util.dom :refer $ focus-search!
+          feather.core :refer $ comp-icon
+          respo-alerts.core :refer $ use-prompt
+          app.schema :as app-schema
     'app.comp.leaf $ %{} 'FileEntry
       :defs $ {}
-        'LeafState $ %{} 'CodeEntry (:doc |)
+        'LeafState $ %{} 'CodeEntry
           :code $ quote $ def LeafState
             defstruct :LeafState (:text String) (:at Number)
-          :examples $ []
           :schema $ quote StructDef
-        'comp-leaf $ %{} 'CodeEntry (:doc |)
+        'comp-leaf $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-leaf
             states leaf focus coord by-other? first? readonly? picker-mode? theme
             let
@@ -2723,13 +2569,11 @@
                     :click $ on-focus leaf coord picker-mode?
                     :keydown $ on-keydown state leaf coord picker-mode?
                     :input $ on-input state coord cursor
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruLeafShape (List String) (List String) Bool Bool Bool Bool Tag (-> respo.schema/Component) (:features :io :state)
-        'initial-state $ %{} 'CodeEntry (:doc |)
+        'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state (LeafState :text | :at 0)
-          :examples $ []
           :schema $ quote LeafState
-        'on-focus $ %{} 'CodeEntry (:doc |)
+        'on-focus $ %{} 'CodeEntry
           :code $ quote $ defn on-focus (leaf coord picker-mode?)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -2740,9 +2584,8 @@
                   app.util.dom/prevent-default! $ :event e
                   d! $ app.schema/DispatchOp :writer/pick-node $ tree->cirru leaf
                 d! $ app.schema/DispatchOp :writer/focus coord
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruLeafShape (List String) Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'on-input $ %{} 'CodeEntry (:doc |)
+        'on-input $ %{} 'CodeEntry
           :code $ quote $ defn on-input (state coord cursor)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -2755,9 +2598,8 @@
                 app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire
                   -> state (assoc :text text) (assoc :at now)
               , &unit
-          :examples $ []
           :schema $ quote $ Fn LeafState (List String) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'on-keydown $ %{} 'CodeEntry (:doc |)
+        'on-keydown $ %{} 'CodeEntry
           :code $ quote $ defn on-keydown (state leaf coord picker-mode?)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -2856,26 +2698,24 @@
                     d! $ app.schema/DispatchOp :ir/fold-to-end
                   true $ do (; println "|Keydown leaf" code) (on-window-keydown event d!)
               , &unit
-          :examples $ []
           :schema $ quote $ Fn LeafState app.schema/CirruLeafShape (List String) Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.leaf
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp <> span div input textarea a
-            respo.comp.space :refer $ space-x space-y
-            polyfill.core :refer $ text-width*
-            app.keycode :as keycode
-            app.util :as util
-            app.util.shortcuts :refer $ on-window-keydown on-paste!
-            app.theme :refer $ decide-leaf-theme base-style-leaf
-            app.util :refer $ tree->cirru
-            app.util.dom :refer $ do-copy-logics!
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.leaf $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp <> span div input textarea a
+          respo.comp.space :refer $ space-x space-y
+          polyfill.core :refer $ text-width*
+          app.keycode :as keycode
+          app.util :as util
+          app.util.shortcuts :refer $ on-window-keydown on-paste!
+          app.theme :refer $ decide-leaf-theme base-style-leaf
+          app.util :refer $ tree->cirru
+          app.util.dom :refer $ do-copy-logics!
+          app.schema :as app-schema
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
-        'comp-login $ %{} 'CodeEntry (:doc |)
+        'comp-login $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-login (states)
             let
                 cursor $ decode-map-as
@@ -2917,23 +2757,20 @@
                       .unwrap-or (get state :username) |
                       .unwrap-or (get state :password) |
                       , false
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (-> respo.schema/Component) (:features :io :state)
-        'initial-state $ %{} 'CodeEntry (:doc |)
+        'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state
             {} (:username |) (:password |)
-          :examples $ []
           :schema $ quote $ Map Tag String
-        'on-input $ %{} 'CodeEntry (:doc |)
+        'on-input $ %{} 'CodeEntry
           :code $ quote $ defn on-input (state cursor k)
             fn (e dispatch!)
               fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ assoc state k (respo.core/event-value e)
-          :examples $ []
           :schema $ quote $ Fn (Map Tag String) (List respo.schema/CoordKey) Tag (-> app.client-updater/EventHandler) (:features :io :state)
-        'on-submit $ %{} 'CodeEntry (:doc |)
+        'on-submit $ %{} 'CodeEntry
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -2945,39 +2782,34 @@
               js/window.localStorage.setItem (:storage-key config/site)
                 format-cirru-edn $ [] username password
               , &unit
-          :examples $ []
           :schema $ quote $ Fn String String Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'style-control $ %{} 'CodeEntry (:doc |)
+        'style-control $ %{} 'CodeEntry
           :code $ quote $ def style-control
             merge ui/flex $ {} $ :text-align :right
-          :examples $ []
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
-        'style-login $ %{} 'CodeEntry (:doc |)
+        'style-login $ %{} 'CodeEntry
           :code $ quote $ def style-login
             {} $ :padding 16
-          :examples $ []
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.login
-          :require
-            respo.core :refer $ defcomp >> <> div input button span
-            respo.comp.space :refer $ space-x space-y
-            respo.comp.inspect :refer $ comp-inspect
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            app.style :as style
-            app.config :as config
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.login $ :require
+          respo.core :refer $ defcomp >> <> div input button span
+          respo.comp.space :refer $ space-x space-y
+          respo.comp.inspect :refer $ comp-inspect
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          app.style :as style
+          app.config :as config
+          app.schema :as app-schema
     'app.comp.messages $ %{} 'FileEntry
       :defs $ {}
-        'DayjsFormatHost $ %{} 'CodeEntry (:doc |)
+        'DayjsFormatHost $ %{} 'CodeEntry
           :code $ quote $ deftrait DayjsFormatHost
             .format $ Fn app.comp.messages/DayjsFormatHost String $ -> String
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :format |format
           :schema $ quote Trait
-        'comp-messages $ %{} 'CodeEntry (:doc |)
+        'comp-messages $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-messages (messages)
             list-> ({})
               -> messages
@@ -3023,40 +2855,36 @@
                         :inner-text formatted
                       space-x 8
                       <> text
-          :examples $ []
           :schema $ quote $ Fn
             List $ Map Tag app.schema/NotificationField
             -> respo.schema/Component
             :features :js-ffi
-        'css-message $ %{} 'CodeEntry (:doc |)
+        'css-message $ %{} 'CodeEntry
           :code $ quote $ defstyle css-message
             {}
               |$0 $ {} (:position :absolute) (:left 8) (:cursor :pointer) (:font-weight 100) (:font-family |Hind) (:padding "|0 8px") (:transition-duration |200ms) (:border-radius |6px) (:z-index 200)
                 :background-color $ hsl 0 0 0 0.5
               |$0:hover $ {} $ :transform "|scale(1.03)"
-          :examples $ []
           :schema $ quote String
-        'style-time-short $ %{} 'CodeEntry (:doc |)
+        'style-time-short $ %{} 'CodeEntry
           :code $ quote $ defstyle style-time-short
             {} $ |& $ {} (:font-size 12) (:opacity 0.7)
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.messages
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp list-> <> span div pre input button a
-            respo.css :refer $ defstyle
-            respo.comp.space :refer $ space-x space-y
-            app.client-util :as util
-            app.style :as style
-            |dayjs :default Dayjs
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.messages $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp list-> <> span div pre input button a
+          respo.css :refer $ defstyle
+          respo.comp.space :refer $ space-x space-y
+          app.client-util :as util
+          app.style :as style
+          |dayjs :default Dayjs
+          app.schema :as app-schema
     'app.comp.modal $ %{} 'FileEntry
       :defs $ {}
-        'comp-modal $ %{} 'CodeEntry (:doc |)
+        'comp-modal $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-modal (close-modal! inner-tree)
             div
               {}
@@ -3074,46 +2902,41 @@
                     -> Unit
                   , &unit
                 , inner-tree
-          :examples $ []
           :schema $ quote $ Fn
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
             , respo.schema/Element (-> respo.schema/Component)
-        'style-backdrop $ %{} 'CodeEntry (:doc |)
+        'style-backdrop $ %{} 'CodeEntry
           :code $ quote $ defstyle style-backdrop
             {} $ |& $ {} (:position :fixed) (:width |100%) (:height |100%) (:top 0) (:left 0)
               :background-color $ hsl 0 0 0 0.6
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.modal
-          :require
-            respo.css :refer $ defstyle
-            respo-ui.css :as css
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp >> <> span div pre input button a
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.modal $ :require
+          respo.css :refer $ defstyle
+          respo-ui.css :as css
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp >> <> span div pre input button a
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
     'app.comp.page-editor $ %{} 'FileEntry
       :defs $ {}
-        'BookmarkElementHost $ %{} 'CodeEntry (:doc |)
+        'BookmarkElementHost $ %{} 'CodeEntry
           :code $ quote $ deftrait BookmarkElementHost
             .query-selector $ Fn app.comp.page-editor/BookmarkElementHost String $ -> (JsNullish app.comp.page-editor/BookmarkElementHost)
             .scroll-into-view-if-needed $ Fn app.comp.page-editor/BookmarkElementHost $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:query-selector |querySelector) (:scroll-into-view-if-needed |scrollIntoViewIfNeeded)
           :schema $ quote Trait
-        'BookmarkQueryHost $ %{} 'CodeEntry (:doc |)
+        'BookmarkQueryHost $ %{} 'CodeEntry
           :code $ quote $ deftrait BookmarkQueryHost
             .query-selector $ Fn app.comp.page-editor/BookmarkQueryHost String $ -> (JsNullish app.comp.page-editor/BookmarkElementHost)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :query-selector |querySelector
           :schema $ quote Trait
-        'comp-doc $ %{} 'CodeEntry (:doc |)
+        'comp-doc $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-doc (states entry bookmark)
             let
                 ns? $ match bookmark
@@ -3151,9 +2974,8 @@
                     div ({})
                       comp-md-block doc $ {}
                 .render plugin
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
-        'comp-local-link $ %{} 'CodeEntry (:doc |)
+        'comp-local-link $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-local-link (ns-name def-name)
             span
               {}
@@ -3166,9 +2988,8 @@
                   d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def ns-name def-name
                   , &unit
               <> def-name
-          :examples $ []
           :schema $ quote $ Fn String String (-> respo.schema/Component)
-        'comp-page-editor $ %{} 'CodeEntry (:doc |)
+        'comp-page-editor $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-page-editor (states stack router-data pointer picker-mode? theme)
             if (empty? stack)
               div
@@ -3197,9 +3018,8 @@
                       div
                         {} $ :style $ {} (:padding "|12px 0")
                         <> "|The selected source entry no longer exists." style-nothing
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag app.schema/WireValue) Number Bool (Option Tag) (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'comp-selected-editor $ %{} 'CodeEntry (:doc |)
+        'comp-selected-editor $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-selected-editor (states stack router-data pointer picker-mode? theme expr-entry bookmark)
             let
                 cursor $ decode-map-as
@@ -3323,9 +3143,8 @@
                     Map Tag app.schema/WireValue
                   app.schema/node-at-path (app.schema/read-node expr)
                     decode-map-as focus $ List String
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (Map Tag app.schema/WireValue) Number Bool (Option Tag) app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'comp-stack $ %{} 'CodeEntry (:doc |)
+        'comp-stack $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-stack (stack pointer)
             [] (effect-focus-bookmark pointer)
               respo.core/data-list->
@@ -3333,9 +3152,8 @@
                 -> stack $ map-indexed $ fn (idx bookmark)
                   fn-type $ Fn Number app.bookmark/%bookmark $ -> (Tuple Number respo.schema/Component)
                   [] idx $ comp-bookmark bookmark idx $ = idx pointer
-          :examples $ []
           :schema $ quote $ Fn (List app.bookmark/%bookmark) Number (-> respo.schema/Component) (:features :io :state)
-        'comp-status-bar $ %{} 'CodeEntry (:doc |)
+        'comp-status-bar $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-status-bar (cursor state states router-data bookmark theme open-gen-code-box)
             let
                 old-name $ match bookmark
@@ -3506,14 +3324,13 @@
                 .render rename-plugin
                 .render add-plugin
                 render-replace-plugin replace-plugin
-          :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) app.client-updater/States (Map Tag app.schema/WireValue) app.bookmark/%bookmark (Option Tag)
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
             -> respo.schema/Component
             :features :io :js-ffi :state
-        'comp-usages $ %{} 'CodeEntry (:doc |)
+        'comp-usages $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-usages (usages)
             match usages
               (:none)
@@ -3538,45 +3355,39 @@
                               span $ {} (:class-name style-usage-def) (:inner-text name)
                               span $ {} (:class-name style-tiny) (:inner-text namespace)
                         (:reference _namespace _name) (raise "|Expected a dependency usage definition")
-          :examples $ []
           :schema $ quote $ Fn
             Option $ Set app.schema/DependencyKey
             -> respo.schema/Component
-        'css-area $ %{} 'CodeEntry (:doc |)
+        'css-area $ %{} 'CodeEntry
           :code $ quote $ defstyle css-area
             {} $ |$0 $ {} (:position :fixed) (:right 0) (:left 100) (:bottom 0) (:top 0) (:overflow :auto) (:padding-bottom |60vh) (:padding-top 120) (:flex 1) (:padding-right 8)
               :background-color $ hsl 0 0 0 0.4
-          :examples $ []
           :schema $ quote String
-        'css-editor $ %{} 'CodeEntry (:doc |)
+        'css-editor $ %{} 'CodeEntry
           :code $ quote $ defstyle css-editor
             {} $ |$0 $ ui/merge-styles (ui/merge-styles ui/flex ui/column)
               {} (:position |absolute) (:left |100px)
-          :examples $ []
           :schema $ quote String
-        'css-page-editor $ %{} 'CodeEntry (:doc |)
+        'css-page-editor $ %{} 'CodeEntry
           :code $ quote $ defstyle css-page-editor
             {} $ |$0 $ ui/merge-styles (ui/merge-styles ui/row ui/flex)
               {} $ :z-index 80
-          :examples $ []
           :schema $ quote String
-        'css-stack $ %{} 'CodeEntry (:doc |)
+        'css-stack $ %{} 'CodeEntry
           :code $ quote $ defstyle css-stack
             {}
               |$0 $ {} (:overflow :auto) (:padding "|48px 0 80px 0") (:opacity 0.8) (:position :relative) (:box-shadow "|0 0 4px black")
                 :background-color $ hsl 0 0 0 0.6
               |$0:hover $ {} (:opacity 1) (:z-index 100)
-          :examples $ []
           :schema $ quote String
-        'css-status-bar $ %{} 'CodeEntry (:doc |)
+        'css-status-bar $ %{} 'CodeEntry
           :code $ quote $ defstyle css-status-bar
             {}
               |$0 $ ui/merge-styles ui/row $ {} (:justify-content |space-between) (:padding "|0 8px") (:position |fixed) (:bottom |0px) (:right |0px) (:opacity |0.4) (:transition-duration |240ms) (:transition-property |opacity)
                 :background-color $ hsl 0 0 0 0.5
               |$0:hover $ {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'effect-focus-bookmark $ %{} 'CodeEntry (:doc |)
+        'effect-focus-bookmark $ %{} 'CodeEntry
           :code $ quote $ defeffect effect-focus-bookmark (pointer) (action el at?)
             if (= action :update)
               let
@@ -3585,14 +3396,12 @@
                 match target-opt
                   (:some target) (.scroll-into-view-if-needed target)
                   (:none) &unit
-          :examples $ []
           :schema $ quote $ Fn Number (-> respo.schema/Effect) (:features :js-ffi)
-        'initial-state $ %{} 'CodeEntry (:doc |)
+        'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state
             {} $ :draft-box? false
-          :examples $ []
           :schema $ quote $ Map Tag Bool
-        'on-draft-box $ %{} 'CodeEntry (:doc |)
+        'on-draft-box $ %{} 'CodeEntry
           :code $ quote $ defn on-draft-box (state cursor)
             fn (_event dispatch!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -3606,9 +3415,8 @@
                   (:none) &unit
                 , 0
               , &unit
-          :examples $ []
           :schema $ quote $ Fn (Map Tag Bool) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
-        'on-path-gen! $ %{} 'CodeEntry (:doc |)
+        'on-path-gen! $ %{} 'CodeEntry
           :code $ quote $ defn on-path-gen! (bookmark)
             fn (_event d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -3636,9 +3444,8 @@
                         [] (assert-type the-ns CirruNode) (assert-type |:as CirruNode) (assert-type alias CirruNode)
                         , CirruNode
                     do-copy-logics! d! (format-cirru code) msg
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> app.client-updater/EventHandler) (:features :io :state)
-        'on-rename-def $ %{} 'CodeEntry (:doc |)
+        'on-rename-def $ %{} 'CodeEntry
           :code $ quote $ defn on-rename-def (new-name bookmark d!)
             when-not (blank? new-name)
               d! $ app.schema/DispatchOp :ir/rename $ match bookmark
@@ -3651,28 +3458,25 @@
                   {} (:kind :ns)
                     :ns $ {} (:from ns') (:to new-name)
             , &unit
-          :examples $ []
           :schema $ quote $ Fn String app.bookmark/%bookmark
             Fn *dispatch-op $ -> Unit
             -> Unit
-        'on-reset-expr $ %{} 'CodeEntry (:doc |)
+        'on-reset-expr $ %{} 'CodeEntry
           :code $ quote $ defn on-reset-expr (bookmark d!)
             d! $ app.schema/DispatchOp :ir/reset-at $ match bookmark
               (:ns ns' f) (app.schema/BookmarkTarget :ns ns')
               (:def ns' def' f) (app.schema/BookmarkTarget :def ns' def')
             app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states/clear
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             Fn *dispatch-op $ -> Unit
             -> Unit
             :features :io :state
-        'read-editor-state $ %{} 'CodeEntry (:doc |)
+        'read-editor-state $ %{} 'CodeEntry
           :code $ quote $ defn read-editor-state (raw)
             match
               try-decode-map-as raw $ Map Tag Bool
               (:ok m) m
               (:err _e) initial-state
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Map Tag Bool
             :generics Raw
@@ -3683,7 +3487,7 @@
               assert=
                 {} $ :draft-box? true
                 read-editor-state $ {} $ :draft-box? true
-        'read-preview-locals $ %{} 'CodeEntry (:doc |)
+        'read-preview-locals $ %{} 'CodeEntry
           :code $ quote $ defn read-preview-locals (raw)
             match
               try-decode-map-as raw $ Set String
@@ -3693,11 +3497,10 @@
                   try-decode-map-as raw $ Option $ Set String
                   (:ok opt) opt
                   (:err _e2) None
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option $ Set String
             :generics Raw
-        'style-doc $ %{} 'CodeEntry (:doc |)
+        'style-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-doc
             {}
               |& $ {}
@@ -3715,131 +3518,115 @@
               "|& img" $ {} (:max-height 400) (:max-width 400) (:transform "|scale(1)") (:border-radius |34x)
                 :box-shadow $ str "|0 0 3px " $ hsl 0 0 100 0.5
               |&:hover $ {} $ :color (hsl 0 0 100 1)
-          :examples $ []
           :schema $ quote String
-        'style-doc-empty $ %{} 'CodeEntry (:doc |)
+        'style-doc-empty $ %{} 'CodeEntry
           :code $ quote $ defstyle style-doc-empty
             {} $ |& $ {} (:font-style :italic) (:opacity 0.5)
-          :examples $ []
           :schema $ quote String
-        'style-hint $ %{} 'CodeEntry (:doc |)
+        'style-hint $ %{} 'CodeEntry
           :code $ quote $ def style-hint
             {}
               :color $ hsl 0 0 100 0.6
               :font-family ui/font-fancy
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-link $ %{} 'CodeEntry (:doc |)
+        'style-link $ %{} 'CodeEntry
           :code $ quote $ defstyle style-link
             {} $ |& $ {} (:cursor :pointer) (:font-size 14)
               :color $ hsl 200 50 80
-          :examples $ []
           :schema $ quote String
-        'style-local-link $ %{} 'CodeEntry (:doc |)
+        'style-local-link $ %{} 'CodeEntry
           :code $ quote $ defstyle style-local-link
             {}
               |& $ {} (:white-space :nowrap) (:margin "|0 2px")
               |span& $ {} $ :color (hsl 200 40 64)
               |span&:hover $ {} $ :color (hsl 200 60 76)
-          :examples $ []
           :schema $ quote String
-        'style-missing $ %{} 'CodeEntry (:doc |)
+        'style-missing $ %{} 'CodeEntry
           :code $ quote $ def style-missing
             {} (:font-family "|Josefin Sans")
               :color $ hsl 10 60 50
               :font-size 20
               :font-weight 100
-          :examples $ []
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
-        'style-nothing $ %{} 'CodeEntry (:doc |)
+        'style-nothing $ %{} 'CodeEntry
           :code $ quote $ def style-nothing
             {}
               :color $ hsl 0 0 100 0.4
               :padding "|0 16px"
               :font-family "|Josefin Sans"
-          :examples $ []
           :schema $ quote respo.schema/TextStyle
-        'style-placeholder $ %{} 'CodeEntry (:doc |)
+        'style-placeholder $ %{} 'CodeEntry
           :code $ quote $ defstyle style-placeholder
             {} $ :& $ {} (:font-size 12) (:font-style :italic)
               :color $ hsl 0 0 36
               :line-height |1
-          :examples $ []
           :schema $ quote String
-        'style-tiny $ %{} 'CodeEntry (:doc |)
+        'style-tiny $ %{} 'CodeEntry
           :code $ quote $ defstyle style-tiny
             {} $ :& $ {} (:font-size 12)
               :color $ hsl 0 0 36
               :line-height |1
-          :examples $ []
           :schema $ quote String
-        'style-usage $ %{} 'CodeEntry (:doc |)
+        'style-usage $ %{} 'CodeEntry
           :code $ quote $ defstyle style-usage
             {}
               :& $ {} (:margin-right 8) (:opacity 0.8) (:cursor :pointer)
                 :color $ hsl 0 0 80
               :&:hover $ {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'style-usage-def $ %{} 'CodeEntry (:doc |)
+        'style-usage-def $ %{} 'CodeEntry
           :code $ quote $ defstyle style-usage-def
             {} $ :& $ {} (:line-height |20px)
-          :examples $ []
           :schema $ quote String
-        'style-usages $ %{} 'CodeEntry (:doc |)
+        'style-usages $ %{} 'CodeEntry
           :code $ quote $ defstyle style-usages
             {} $ |& $ {} (:max-width |80%) (:justify-content :flex-end) (:flex-wrap :wrap) (:row-gap 12)
-          :examples $ []
           :schema $ quote String
-        'style-watcher $ %{} 'CodeEntry (:doc |)
+        'style-watcher $ %{} 'CodeEntry
           :code $ quote $ def style-watcher
             {}
               :color $ hsl 0 0 100 0.7
               :margin-left 8
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-watchers $ %{} 'CodeEntry (:doc |)
+        'style-watchers $ %{} 'CodeEntry
           :code $ quote $ def style-watchers
             {} (:display |inline-block) (:align-items |stretch) (:flex-direction |row)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'ui-missing $ %{} 'CodeEntry (:doc |)
+        'ui-missing $ %{} 'CodeEntry
           :code $ quote $ def ui-missing
             div
               {} $ :style style-missing
               <> "|Expression is missing!"
-          :examples $ []
           :schema $ quote respo.schema/Element
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.page-editor
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp defeffect list-> >> <> span div a pre keyed-> keyed-element
-            respo.css :refer $ defstyle
-            respo.comp.space :refer $ space-x space-y
-            respo.comp.inspect :refer $ comp-inspect
-            app.comp.bookmark :refer $ comp-bookmark
-            app.comp.expr :refer $ comp-expr
-            app.theme :refer $ base-style-leaf base-style-expr
-            app.style :as style
-            app.util.dom :refer $ inject-style
-            app.comp.draft-box :refer $ comp-draft-box
-            app.comp.abstract :refer $ comp-abstract
-            app.comp.theme-menu :refer $ comp-theme-menu
-            app.comp.peek-def :refer $ comp-peek-def
-            app.util :refer $ tree->cirru prepend-data bookmark-full-str
-            app.util.dom :refer $ do-copy-logics!
-            respo-alerts.core :refer $ use-confirm use-prompt
-            app.comp.replace-name :refer $ use-replace-name-modal show-replace-plugin! render-replace-plugin
-            app.comp.picker-notice :refer $ comp-picker-notice
-            respo-md.comp.md :refer $ comp-md-block
-            app.comp.gen-code-box :refer $ use-gen-code-box reset-gen-code-box! open-gen-code-box! render-gen-code-box
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.page-editor $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp defeffect list-> >> <> span div a pre keyed-> keyed-element
+          respo.css :refer $ defstyle
+          respo.comp.space :refer $ space-x space-y
+          respo.comp.inspect :refer $ comp-inspect
+          app.comp.bookmark :refer $ comp-bookmark
+          app.comp.expr :refer $ comp-expr
+          app.theme :refer $ base-style-leaf base-style-expr
+          app.style :as style
+          app.util.dom :refer $ inject-style
+          app.comp.draft-box :refer $ comp-draft-box
+          app.comp.abstract :refer $ comp-abstract
+          app.comp.theme-menu :refer $ comp-theme-menu
+          app.comp.peek-def :refer $ comp-peek-def
+          app.util :refer $ tree->cirru prepend-data bookmark-full-str
+          app.util.dom :refer $ do-copy-logics!
+          respo-alerts.core :refer $ use-confirm use-prompt
+          app.comp.replace-name :refer $ use-replace-name-modal show-replace-plugin! render-replace-plugin
+          app.comp.picker-notice :refer $ comp-picker-notice
+          respo-md.comp.md :refer $ comp-md-block
+          app.comp.gen-code-box :refer $ use-gen-code-box reset-gen-code-box! open-gen-code-box! render-gen-code-box
+          app.schema :as app-schema
     'app.comp.page-files $ %{} 'FileEntry
       :defs $ {}
-        'comp-file $ %{} 'CodeEntry (:doc |)
+        'comp-file $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-file (states selected-ns defs-dict highlights)
             let
                 cursor $ respo.core/state-cursor states
@@ -3976,9 +3763,8 @@
                           .render confirm-remove-plugin
                 .render duplicate-plugin
                 .render add-plugin
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States String (Map String String) (Set app.bookmark/%bookmark) (-> respo.schema/Component) (:features :io :state)
-        'comp-namespace-list $ %{} 'CodeEntry (:doc |)
+        'comp-namespace-list $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-namespace-list (states ns-dict selected-ns ns-highlights)
             let
                 state $ respo.core/pick-state states
@@ -4024,9 +3810,8 @@
                         = selected-ns $ Some ns-text
                         , ns-highlights
                 .render plugin-add-ns
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map String String) (Option String) (Set String) (-> respo.schema/Component) (:features :io :state)
-        'comp-ns-entry $ %{} 'CodeEntry (:doc |)
+        'comp-ns-entry $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-ns-entry (states ns-text ns-doc selected? ns-highlights)
             let
                 plugin-rm-ns $ use-confirm (>> states :rm-ns)
@@ -4067,9 +3852,8 @@
                       , &unit
                   comp-i :x 12 $ hsl 0 0 80 0.6
                 .render plugin-rm-ns
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States String String Bool (Set String) (-> respo.schema/Component) (:features :io :js-ffi :state)
-        'comp-page-files $ %{} 'CodeEntry (:doc |)
+        'comp-page-files $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-page-files (states selected-ns router-data)
             let
                 highlights $ distinct-values $ filter-map-kv
@@ -4124,14 +3908,12 @@
                         (:none)
                           assert-type ({}) (Map Tag String)
                   (:none) (render-empty)
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Option String) (Map Tag app.schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'css-file $ %{} 'CodeEntry (:doc |)
+        'css-file $ %{} 'CodeEntry
           :code $ quote $ defstyle css-file
             {} $ |$0 $ {} (:width 360) (:overflow :auto) (:padding-top 24)
-          :examples $ []
           :schema $ quote String
-        'namespace-entries $ %{} 'CodeEntry (:doc |)
+        'namespace-entries $ %{} 'CodeEntry
           :code $ quote $ defn namespace-entries (ns-dict filter-text)
             -> ns-dict (&map:to-list)
               filter $ fn (pair)
@@ -4144,7 +3926,6 @@
               sort $ fn (a b)
                 fn-type $ Fn (Tuple String String) (Tuple String String) (-> Number)
                 &compare (nth a 0) (nth b 0)
-          :examples $ []
           :schema $ quote $ Fn (Map String String) String
             -> $ List $ Tuple String String
           :tests $ [] $ %{} 'TestEntry (:name |typed-namespace-order-doc-and-filter)
@@ -4160,7 +3941,7 @@
               assert= ([])
                 namespace-entries ({}) |
             :tags $ #{} :unit
-        'render-empty $ %{} 'CodeEntry (:doc |)
+        'render-empty $ %{} 'CodeEntry
           :code $ quote $ defn render-empty ()
             div
               {} (:class-name css/font-fancy)
@@ -4168,14 +3949,12 @@
                   :color $ hsl 0 0 100 0.5
                   :padding "|60px 0"
               <> |Empty
-          :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Element)
-        'style-container $ %{} 'CodeEntry (:doc |)
+        'style-container $ %{} 'CodeEntry
           :code $ quote $ defstyle style-container
             {} $ |& $ {} (:padding "|0px 16px")
-          :examples $ []
           :schema $ quote String
-        'style-def $ %{} 'CodeEntry (:doc |)
+        'style-def $ %{} 'CodeEntry
           :code $ quote $ defstyle style-def
             {}
               |& $ {} (:padding "|0 8px") (:position :relative)
@@ -4185,9 +3964,8 @@
                 {} (:opacity 0) (:transition-duration |200ms)
               (str "|&:hover ." style-remove)
                 {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'style-def-doc $ %{} 'CodeEntry (:doc |)
+        'style-def-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-def-doc
             {} $ |& $ {}
               :color $ hsl 0 0 100 0.5
@@ -4197,26 +3975,22 @@
               :text-overflow :ellipsis
               :font-family ui/font-fancy
               :white-space :nowrap
-          :examples $ []
           :schema $ quote String
-        'style-inspect $ %{} 'CodeEntry (:doc |)
+        'style-inspect $ %{} 'CodeEntry
           :code $ quote $ def style-inspect
             {} (:opacity 1)
               :background-color $ hsl 0 0 100
               :color :black
-          :examples $ []
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
-        'style-link $ %{} 'CodeEntry (:doc |)
+        'style-link $ %{} 'CodeEntry
           :code $ quote $ def style-link
             {} $ :cursor :pointer
-          :examples $ []
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
-        'style-list $ %{} 'CodeEntry (:doc |)
+        'style-list $ %{} 'CodeEntry
           :code $ quote $ defstyle style-list
             {} $ |& $ {} (:width 360) (:overflow :auto) (:padding-top 24)
-          :examples $ []
           :schema $ quote String
-        'style-ns $ %{} 'CodeEntry (:doc |)
+        'style-ns $ %{} 'CodeEntry
           :code $ quote $ defstyle style-ns
             {}
               |& $ {} (:cursor :pointer) (:vertical-align :middle) (:position :relative) (:padding "|0 8px")
@@ -4226,9 +4000,8 @@
                 {} (:opacity 0) (:transition-duration |200ms)
               (str "|&:hover ." style-remove)
                 {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-        'style-ns-doc $ %{} 'CodeEntry (:doc |)
+        'style-ns-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-ns-doc
             {} $ |& $ {}
               :color $ hsl 0 0 100 0.5
@@ -4239,9 +4012,8 @@
               :text-overflow :ellipsis
               :vertical-align :middle
               :font-family ui/font-fancy
-          :examples $ []
           :schema $ quote String
-        'style-remove $ %{} 'CodeEntry (:doc |)
+        'style-remove $ %{} 'CodeEntry
           :code $ quote $ defstyle style-remove
             {}
               |& $ {}
@@ -4253,29 +4025,27 @@
               |&:hover $ {}
                 :color $ hsl 0 50 90
                 :transform "|scale(1.1)"
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.page-files
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp list-> >> <> span div pre input button a
-            respo.css :refer $ defstyle
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            app.comp.changed-files :refer $ comp-changed-files
-            keycode.core :as keycode
-            app.comp.file-replacer :refer $ comp-file-replacer
-            app.util.shortcuts :refer $ on-window-keydown
-            respo-alerts.core :refer $ use-prompt use-confirm comp-select
-            feather.core :refer $ comp-icon comp-i
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.page-files $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp list-> >> <> span div pre input button a
+          respo.css :refer $ defstyle
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          app.comp.changed-files :refer $ comp-changed-files
+          keycode.core :as keycode
+          app.comp.file-replacer :refer $ comp-file-replacer
+          app.util.shortcuts :refer $ on-window-keydown
+          respo-alerts.core :refer $ use-prompt use-confirm comp-select
+          feather.core :refer $ comp-icon comp-i
+          app.schema :as app-schema
     'app.comp.page-members $ %{} 'FileEntry
       :defs $ {}
-        'comp-page-members $ %{} 'CodeEntry (:doc |)
+        'comp-page-members $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-page-members (router-data session-id)
             div
               {} (:class-name css/flex) (:style style-members)
@@ -4322,48 +4092,41 @@
                               :target |_blank
                               :style $ {} $ :color (hsl 240 80 80)
                             <> "|Watching url"
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/WireValue) String (-> respo.schema/Component) (:features :js-ffi :state)
-        'on-watch $ %{} 'CodeEntry (:doc |)
+        'on-watch $ %{} 'CodeEntry
           :code $ quote $ defn on-watch (session-id)
             fn (event dispatch!)
               fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op $ -> Unit
                 -> Unit
               dispatch! $ app.updater.router/route-op $ app.updater.router/Route :watching session-id
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Fn respo.schema/RespoEvent
               Fn *dispatch-op $ -> Unit
               -> Unit
-        'style-bookmark $ %{} 'CodeEntry (:doc |)
+        'style-bookmark $ %{} 'CodeEntry
           :code $ quote $ def style-bookmark
             {} (:font-family |Menlo,monospace) (:min-width 200) (:display :inline-block)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-members $ %{} 'CodeEntry (:doc |)
+        'style-members $ %{} 'CodeEntry
           :code $ quote $ def style-members
             {} $ :padding "|40px 16px 0 16px"
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-name $ %{} 'CodeEntry (:doc |)
+        'style-name $ %{} 'CodeEntry
           :code $ quote $ def style-name
             {} (:min-width 160) (:display :inline-block)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-page-name $ %{} 'CodeEntry (:doc |)
+        'style-page-name $ %{} 'CodeEntry
           :code $ quote $ defstyle style-page-name
             {} $ |& $ {} (:min-width 160) (:display :inline-block)
-          :examples $ []
           :schema $ quote String
-        'style-row $ %{} 'CodeEntry (:doc |)
+        'style-row $ %{} 'CodeEntry
           :code $ quote $ defstyle style-row
             {}
               |& $ {} (:cursor :pointer) (:padding "|0 8px") (:border-radius |4px) (:transition-duration |300ms)
               |&:hover $ {} $ :background-color (hsl 0 0 100 0.14)
-          :examples $ []
           :schema $ quote String
-        'watching-url $ %{} 'CodeEntry (:doc |)
+        'watching-url $ %{} 'CodeEntry
           :code $ quote $ defn watching-url (href session-id)
             let
                 url $ js-ffi.shared/url-snapshot $ js-ffi.shared/url-create href href
@@ -4372,22 +4135,20 @@
               .to-string $ js-ffi.shared/url-create
                 str (:pathname url) |? (.to-string params) (:hash url)
                 :href url
-          :examples $ []
           :schema $ quote $ Fn String String (-> String) (:features :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.page-members
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.css :refer $ defstyle
-            respo.core :refer $ defcomp <> list-> span div a
-            respo.comp.space :refer $ space-x space-y
-            app.bookmark :refer $ Bookmark
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.page-members $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.css :refer $ defstyle
+          respo.core :refer $ defcomp <> list-> span div a
+          respo.comp.space :refer $ space-x space-y
+          app.bookmark :refer $ Bookmark
+          app.schema :as app-schema
     'app.comp.peek-def $ %{} 'FileEntry
       :defs $ {}
-        'comp-peek-def $ %{} 'CodeEntry (:doc |)
+        'comp-peek-def $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-peek-def (entry)
             let
                 doc $ :doc entry
@@ -4411,42 +4172,37 @@
                       :features :io :state
                     d! $ app.schema/DispatchOp :writer/hide-peek None
                     , &unit
-          :examples $ []
           :schema $ quote $ Fn app.schema/CodeEntry (-> respo.schema/Component)
-        'style-doc $ %{} 'CodeEntry (:doc |)
+        'style-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-doc
             {} $ |& $ {} (:font-family ui/font-fancy)
-          :examples $ []
           :schema $ quote String
-        'style-empty-doc $ %{} 'CodeEntry (:doc |)
+        'style-empty-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-empty-doc
             {} $ |& $ {} (:font-style :italic) (:opacity 0.6)
-          :examples $ []
           :schema $ quote String
-        'style-peek-def $ %{} 'CodeEntry (:doc |)
+        'style-peek-def $ %{} 'CodeEntry
           :code $ quote $ defstyle style-peek-def
             {}
               |& $ {} (:align-items :center) (:font-size 12) (:line-height |1.5em) (:position :fixed) (:bottom 4) (:opacity 0.5)
               |&:hover $ {} $ :opacity 1
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.peek-def
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp >> <> span div pre input button a
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            app.util :refer $ stringify-s-expr tree->cirru
-            feather.core :refer $ comp-icon
-            respo-ui.css :as css
-            respo.css :refer $ defstyle
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.peek-def $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp >> <> span div pre input button a
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          app.util :refer $ stringify-s-expr tree->cirru
+          feather.core :refer $ comp-icon
+          respo-ui.css :as css
+          respo.css :refer $ defstyle
+          app.schema :as app-schema
     'app.comp.picker-notice $ %{} 'FileEntry
       :defs $ {}
-        'comp-picker-notice $ %{} 'CodeEntry (:doc |)
+        'comp-picker-notice $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-picker-notice (choices target-node)
             let
                 imported-names $ match (get choices :imported)
@@ -4532,9 +4288,8 @@
                       map names $ fn (text)
                         fn-type $ Fn String $ -> (Tuple String respo.schema/Element)
                         [] text $ render-code text
-          :examples $ []
           :schema $ quote $ Fn (Map Tag schema/WireValue) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi :state)
-        'css-name-code $ %{} 'CodeEntry (:doc |)
+        'css-name-code $ %{} 'CodeEntry
           :code $ quote $ defstyle css-name-code
             {}
               |$0 $ {} (:font-family ui/font-code) (:cursor :pointer) (:font-size 11) (:margin-bottom 4) (:word-break :none) (:line-height |12px) (:border-radius |4px)
@@ -4545,41 +4300,36 @@
               |$0:hover $ {}
                 :background-color $ hsl 0 0 30 1
                 :color $ hsl 0 0 100
-          :examples $ []
           :schema $ quote String
-        'css-picker-container $ %{} 'CodeEntry (:doc |)
+        'css-picker-container $ %{} 'CodeEntry
           :code $ quote $ defstyle css-picker-container
             {} $ |$0 $ ui/merge-styles ui/column
               {} (:padding "|2px 4px") (:position |fixed) (:line-height |1.6em) (:top |6px) (:left |50%) (:transform "|translate(-50%,0)") (:margin |auto) (:z-index |100) (:border-radius |4px) (:max-width |66vw) (:min-height |40px) (:min-width |200px)
                 :border $ str "|1px solid " $ hsl 0 0 70 0.4
                 :background-color $ hsl 0 0 20 0.7
-          :examples $ []
           :schema $ quote String
-        'css-picker-tip $ %{} 'CodeEntry (:doc |)
+        'css-picker-tip $ %{} 'CodeEntry
           :code $ quote $ defstyle css-picker-tip
             {} $ |$0 $ {} (:font-family ui/font-fancy) (:font-size 28) (:font-weight 300) (:line-height |21px) (:cursor :pointer) (:position :absolute) (:right 4) (:bottom 4) (:z-index -1)
               :color $ hsl 0 0 90 0.4
-          :examples $ []
           :schema $ quote String
-        'style-list-container $ %{} 'CodeEntry (:doc |)
+        'style-list-container $ %{} 'CodeEntry
           :code $ quote $ defstyle style-list-container
             {} $ |$0 $ ui/merge-styles ui/row
               {} (:flex-wrap |wrap) (:column-gap |4px)
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.picker-notice
-          :require
-            respo.core :refer $ defcomp list-> >> <> span div a pre
-            respo-ui.core :as ui
-            respo.util.format :refer $ hsl
-            respo.css :refer $ defstyle
-            respo.comp.space :refer $ space-x space-y
-            feather.core :refer $ comp-icon
-            app.schema :as schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.picker-notice $ :require
+          respo.core :refer $ defcomp list-> >> <> span div a pre
+          respo-ui.core :as ui
+          respo.util.format :refer $ hsl
+          respo.css :refer $ defstyle
+          respo.comp.space :refer $ space-x space-y
+          feather.core :refer $ comp-icon
+          app.schema :as schema
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {}
-        'comp-profile $ %{} 'CodeEntry (:doc |)
+        'comp-profile $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-profile (states user sid router-data)
             let
                 rename-plugin $ use-prompt (>> states :rename)
@@ -4633,59 +4383,52 @@
                       .unwrap-or (get router-data :members) (app.util/empty-wire-map)
                       Map String app.schema/WireValue
                     , sid
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map Tag schema/WireValue) String (Map Tag schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'on-log-out $ %{} 'CodeEntry (:doc |)
+        'on-log-out $ %{} 'CodeEntry
           :code $ quote $ defn on-log-out (e dispatch!)
             dispatch! $ app.schema/DispatchOp :user/log-out
             js-ffi.browser/storage-remove! $ :storage-key config/site
             , &unit
-          :examples $ []
           :schema $ quote $ Fn respo.schema/RespoEvent
             Fn *dispatch-op $ -> Unit
             -> Unit
             :features :js-ffi
-        'style-greet $ %{} 'CodeEntry (:doc |)
+        'style-greet $ %{} 'CodeEntry
           :code $ quote $ defstyle style-greet
             {} $ |& $ {} (:font-size 40) (:font-weight 100)
               :color $ hsl 0 0 100 0.8
-          :examples $ []
           :schema $ quote String
-        'style-id $ %{} 'CodeEntry (:doc |)
+        'style-id $ %{} 'CodeEntry
           :code $ quote $ def style-id
             {} (:font-family "|Josefin Sans") (:font-weight 100)
               :color $ hsl 0 0 60
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.profile
-          :require
-            respo.util.format :refer $ hsl
-            app.schema :as schema
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> <> span div button input a
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            app.config :as config
-            feather.core :refer $ comp-i comp-icon
-            respo-alerts.core :refer $ use-prompt
-            respo.css :refer $ defstyle
-            app.comp.page-members :refer $ comp-page-members
-            app.util :as app-util
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.profile $ :require
+          respo.util.format :refer $ hsl
+          app.schema :as schema
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> <> span div button input a
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          app.config :as config
+          feather.core :refer $ comp-i comp-icon
+          respo-alerts.core :refer $ use-prompt
+          respo.css :refer $ defstyle
+          app.comp.page-members :refer $ comp-page-members
+          app.util :as app-util
     'app.comp.replace-name $ %{} 'FileEntry
       :defs $ {}
-        '%rename-plugin $ %{} 'CodeEntry (:doc |)
+        '%rename-plugin $ %{} 'CodeEntry
           :code $ quote $ def %rename-plugin %rename-plugin0
-          :examples $ []
           :schema $ quote EnumDef
-        '%rename-plugin0 $ %{} 'CodeEntry (:doc |)
+        '%rename-plugin0 $ %{} 'CodeEntry
           :code $ quote $ def %rename-plugin0
             defenum %rename-plugin0 (:impls RenamePluginTrait)
               :rename-plugin respo.schema/Component (List Tag) RenameState
-          :examples $ []
           :schema $ quote EnumDef
-        'RenamePluginImpl $ %{} 'CodeEntry (:doc |)
+        'RenamePluginImpl $ %{} 'CodeEntry
           :code $ quote $ defimpl %rename-plugin0 RenamePluginTrait
             .render $ fn (self)
               fn-type $ Fn app.comp.replace-name/%rename-plugin0 $ -> respo.schema/Component
@@ -4721,9 +4464,8 @@
                   assoc :old-name $ :old-name state
                   assoc :new-name $ :new-name state
                   assoc :show? false
-          :examples $ []
           :schema $ quote Impl
-        'RenamePluginTrait $ %{} 'CodeEntry (:doc |)
+        'RenamePluginTrait $ %{} 'CodeEntry
           :code $ quote $ deftrait RenamePluginTrait
             .render $ Fn app.comp.replace-name/%rename-plugin0 $ -> respo.schema/Component
             .show $ Fn app.comp.replace-name/%rename-plugin0
@@ -4732,38 +4474,32 @@
             .close $ Fn app.comp.replace-name/%rename-plugin0
               Fn *dispatch-op $ -> Unit
               -> Unit
-          :examples $ []
           :schema $ quote Trait
-        'RenameState $ %{} 'CodeEntry (:doc |)
+        'RenameState $ %{} 'CodeEntry
           :code $ quote $ defstruct RenameState (:old-name String) (:new-name String) (:show? Bool)
-          :examples $ []
           :schema $ quote StructDef
-        'ReplaceInputHost $ %{} 'CodeEntry (:doc |)
+        'ReplaceInputHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ReplaceInputHost
             .select! $ Fn app.comp.replace-name/ReplaceInputHost $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :select! |select
           :schema $ quote Trait
-        'render-replace-plugin $ %{} 'CodeEntry (:doc |)
+        'render-replace-plugin $ %{} 'CodeEntry
           :code $ quote $ defn render-replace-plugin (plugin) (.render plugin)
-          :examples $ []
           :schema $ quote $ Fn app.comp.replace-name/%rename-plugin (-> respo.schema/Component)
-        'select-replace-input! $ %{} 'CodeEntry (:doc |)
+        'select-replace-input! $ %{} 'CodeEntry
           :code $ quote $ defn select-replace-input! ()
             match (js-ffi.browser/query-selector |#replace-input)
               (:some el)
                 .select! $ js-ffi.browser/selectable-element-host el
               (:none) &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi)
-        'show-replace-plugin! $ %{} 'CodeEntry (:doc |)
+        'show-replace-plugin! $ %{} 'CodeEntry
           :code $ quote $ defn show-replace-plugin! (plugin d!) (.show plugin d!)
-          :examples $ []
           :schema $ quote $ Fn app.comp.replace-name/%rename-plugin
             Fn *dispatch-op $ -> Unit
             -> Unit
-        'use-replace-name-modal $ %{} 'CodeEntry (:doc |)
+        'use-replace-name-modal $ %{} 'CodeEntry
           :code $ quote $ defn use-replace-name-modal (states on-replace)
             let
                 cursor $ decode-map-as
@@ -4849,42 +4585,39 @@
                   :show? state
                   fn (d!)
                     fn-type $ Fn
-                      Fn *dispatch-op $ -> Unit
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
+                      :features :io :state
                     app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire (assoc state :show? false)
               %rename-plugin0 :rename-plugin node cursor state
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States
             Fn String String
               Fn *dispatch-op $ -> Unit
               -> Unit
             -> app.comp.replace-name/%rename-plugin
             :features :io :js-ffi :state
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.replace-name
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo.core :refer $ defcomp <> span div pre input button img a br
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            respo-alerts.core :refer $ comp-modal
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.replace-name $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo.core :refer $ defcomp <> span div pre input button img a br
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          respo-alerts.core :refer $ comp-modal
+          app.schema :as app-schema
     'app.comp.search $ %{} 'FileEntry
       :defs $ {}
-        'SearchState $ %{} 'CodeEntry (:doc |)
+        'SearchState $ %{} 'CodeEntry
           :code $ quote $ def SearchState
             defstruct :SearchState (:query String) (:selection Number) (:mode Tag)
-          :examples $ []
           :schema $ quote StructDef
-        'bookmark->str $ %{} 'CodeEntry (:doc |)
+        'bookmark->str $ %{} 'CodeEntry
           :code $ quote $ defn bookmark->str (bookmark)
             match bookmark
               (:def ns' def' f) (str ns' |/ def')
               (:ns ns' f) ns'
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> String)
-        'comp-no-results $ %{} 'CodeEntry (:doc |)
+        'comp-no-results $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-no-results ()
             div
               {} $ :style $ merge ui/row-middle
@@ -4892,9 +4625,8 @@
                   :color $ hsl 0 0 60
                   :font-weight 300
               <> "|No results"
-          :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
-        'comp-search $ %{} 'CodeEntry (:doc |)
+        'comp-search $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-search (states router-data)
             let
                 cursor $ decode-map-as
@@ -4990,18 +4722,15 @@
                     :class-name css/link
                     :style $ {} $ :color (hsl 200 40 50)
                     :target |_blank
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (List app.bookmark/%bookmark) (-> respo.schema/Component) (:features :io :state)
-        'css-search $ %{} 'CodeEntry (:doc |)
+        'css-search $ %{} 'CodeEntry
           :code $ quote $ defstyle css-search
             {} $ |$0 $ {} (:height |100%) (:padding "|40px 16px 0 16px")
-          :examples $ []
           :schema $ quote String
-        'initial-state $ %{} 'CodeEntry (:doc |)
+        'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state (SearchState :query | :selection 0 :mode :def)
-          :examples $ []
           :schema $ quote SearchState
-        'on-input $ %{} 'CodeEntry (:doc |)
+        'on-input $ %{} 'CodeEntry
           :code $ quote $ defn on-input (state cursor)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -5011,9 +4740,8 @@
                 -> state
                   assoc :query $ decode-map-as (:value e) 'String
                   assoc :selection 0
-          :examples $ []
           :schema $ quote $ Fn SearchState (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
-        'on-keydown $ %{} 'CodeEntry (:doc |)
+        'on-keydown $ %{} 'CodeEntry
           :code $ quote $ defn on-keydown (state candidates cursor)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -5057,9 +4785,8 @@
                         , :def :ns
                   true $ on-window-keydown keyboard d!
               , &unit
-          :examples $ []
           :schema $ quote $ Fn SearchState (List app.bookmark/%bookmark) (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
-        'on-select $ %{} 'CodeEntry (:doc |)
+        'on-select $ %{} 'CodeEntry
           :code $ quote $ defn on-select (bookmark cursor)
             fn (e d!)
               fn-type $ Fn respo.schema/RespoEvent
@@ -5067,16 +4794,14 @@
                 -> Unit
               d! $ app.schema/DispatchOp :writer/select bookmark
               app.client-updater/dispatch-ui! $ app.client-updater/UiStateOp :states cursor $ app.schema/struct->wire initial-state
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (List respo.schema/CoordKey) (-> app.client-updater/EventHandler) (:features :io :state)
-        'query-length $ %{} 'CodeEntry (:doc |)
+        'query-length $ %{} 'CodeEntry
           :code $ quote $ defn query-length (bookmark)
             match bookmark
               (:def ns' def' f) (count def')
               (:ns ns' f) (count ns')
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> Number)
-        'search-candidates $ %{} 'CodeEntry (:doc |)
+        'search-candidates $ %{} 'CodeEntry
           :code $ quote $ defn search-candidates (bookmarks query mode)
             let
                 queries $ map (split query "| ")
@@ -5097,7 +4822,6 @@
                       and (= mode :ns)
                         every? queries $ fn (part) (includes? namespace part)
                 sort compare-candidates
-          :examples $ []
           :schema $ quote $ Fn (List app.bookmark/%bookmark) String Tag
             -> $ List app.bookmark/%bookmark
           :tests $ [] $ %{} 'TestEntry (:name |typed-candidates-and-legacy-state)
@@ -5122,40 +4846,34 @@
                 assert= 2 $ search-selection restored
                 assert= :ns $ :mode restored
             :tags $ #{} :unit
-        'search-selection $ %{} 'CodeEntry (:doc |)
+        'search-selection $ %{} 'CodeEntry
           :code $ quote $ defn search-selection (state) (:selection state)
-          :examples $ []
           :schema $ quote $ Fn SearchState (-> Number)
-        'style-body $ %{} 'CodeEntry (:doc |)
+        'style-body $ %{} 'CodeEntry
           :code $ quote $ defstyle style-body
             {} $ |& $ {} (:overflow :auto) (:padding-bottom 80)
-          :examples $ []
           :schema $ quote String
-        'style-candidate $ %{} 'CodeEntry (:doc |)
+        'style-candidate $ %{} 'CodeEntry
           :code $ quote $ defstyle style-candidate
             {} $ |& $ {} (:padding "|0 8px")
               :color $ hsl 0 0 100 0.6
               :cursor :pointer
-          :examples $ []
           :schema $ quote String
-        'style-candidate-ns $ %{} 'CodeEntry (:doc |)
+        'style-candidate-ns $ %{} 'CodeEntry
           :code $ quote $ defstyle style-candidate-ns
             {} $ |& $ {} (:font-size 12)
               :color $ hsl 0 0 40
-          :examples $ []
           :schema $ quote String
-        'style-highlight $ %{} 'CodeEntry (:doc |)
+        'style-highlight $ %{} 'CodeEntry
           :code $ quote $ defstyle style-highlight
             {} $ |& $ {} (:color :white) (:opacity 1)
-          :examples $ []
           :schema $ quote String
-        'style-last-piece $ %{} 'CodeEntry (:doc |)
+        'style-last-piece $ %{} 'CodeEntry
           :code $ quote $ defstyle style-last-piece
             {} $ |& $ {}
               :color $ hsl 0 0 80
-          :examples $ []
           :schema $ quote String
-        'style-use-ns $ %{} 'CodeEntry (:doc |)
+        'style-use-ns $ %{} 'CodeEntry
           :code $ quote $ defstyle style-use-ns
             {}
               |& $ {} (:opacity 0) (:color :white) (:font-size 12)
@@ -5165,27 +4883,25 @@
                 {} $ :opacity 0.8
               (str |. style-candidate "| &:active")
                 {} (:opacity 1) (:transform "|scale(1.02)")
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.search
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp list-> <> span div input a
-            respo.comp.space :refer $ space-x space-y
-            respo.css :refer $ defstyle
-            app.polyfill :refer $ text-width*
-            app.keycode :as keycode
-            app.client-util :as util
-            app.style :as style
-            app.util.shortcuts :refer $ on-window-keydown
-            app.util.dom :refer $ prevent-default!
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.search $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp list-> <> span div input a
+          respo.comp.space :refer $ space-x space-y
+          respo.css :refer $ defstyle
+          app.polyfill :refer $ text-width*
+          app.keycode :as keycode
+          app.client-util :as util
+          app.style :as style
+          app.util.shortcuts :refer $ on-window-keydown
+          app.util.dom :refer $ prevent-default!
+          app.schema :as app-schema
     'app.comp.theme-menu $ %{} 'FileEntry
       :defs $ {}
-        'comp-theme-menu $ %{} 'CodeEntry (:doc |)
+        'comp-theme-menu $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-theme-menu (states theme)
             let
                 cursor $ decode-map-as
@@ -5238,9 +4954,8 @@
                               , &unit
                           <> $ str name
                   span $ {}
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Option Tag) (-> respo.schema/Component) (:features :io :state)
-        'read-theme $ %{} 'CodeEntry (:doc |)
+        'read-theme $ %{} 'CodeEntry
           :code $ quote $ defn read-theme (raw)
             match (try-decode-map-as raw Tag)
               (:ok t) (Some t)
@@ -5249,50 +4964,44 @@
                   try-decode-map-as raw $ Option Tag
                   (:ok opt) opt
                   (:err _e2) None
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option Tag
             :generics Raw
-        'style-menu $ %{} 'CodeEntry (:doc |)
+        'style-menu $ %{} 'CodeEntry
           :code $ quote $ defstyle style-menu
             {} $ |& $ {} (:position :absolute) (:bottom |100%) (:right 0) (:background-color :black)
               :border $ str "|1px solid " $ hsl 0 0 100 0.2
-          :examples $ []
           :schema $ quote String
-        'style-menu-item $ %{} 'CodeEntry (:doc |)
+        'style-menu-item $ %{} 'CodeEntry
           :code $ quote $ defstyle style-menu-item
             {} $ |& $ {}
               :color $ hsl 0 0 70
               :padding "|0 8px"
-          :examples $ []
           :schema $ quote String
-        'style-theme-menu $ %{} 'CodeEntry (:doc |)
+        'style-theme-menu $ %{} 'CodeEntry
           :code $ quote $ defstyle style-theme-menu
             {} $ |& $ {} (:position :relative) (:width 60)
               :color $ hsl 0 0 80 0.4
               :cursor :pointer
               :display :inline-block
-          :examples $ []
           :schema $ quote String
-        'theme-list $ %{} 'CodeEntry (:doc |)
+        'theme-list $ %{} 'CodeEntry
           :code $ quote $ def theme-list ([] :star-trail :beginner :curves)
-          :examples $ []
           :schema $ quote $ List Tag
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.theme-menu
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            respo-ui.css :as css
-            respo.core :refer $ defcomp >> list-> <> span div pre input button a
-            respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ space-x space-y
-            app.style :as style
-            respo.css :refer $ defstyle
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.theme-menu $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          respo-ui.css :as css
+          respo.core :refer $ defcomp >> list-> <> span div pre input button a
+          respo.comp.inspect :refer $ comp-inspect
+          respo.comp.space :refer $ space-x space-y
+          app.style :as style
+          respo.css :refer $ defstyle
+          app.schema :as app-schema
     'app.comp.watching $ %{} 'FileEntry
       :defs $ {}
-        'comp-watching $ %{} 'CodeEntry (:doc |)
+        'comp-watching $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-watching (states frame theme)
             match frame
               (:none)
@@ -5301,14 +5010,13 @@
                   <> "|Session is missing!"
               (:some data)
                 div ({}) (comp-watching-frame states data theme)
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States
             Option $ Map Tag app.schema/WireValue
             Option Tag
             -> respo.schema/Component
             :features :io :state
             :open :decode
-        'comp-watching-frame $ %{} 'CodeEntry (:doc |)
+        'comp-watching-frame $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-watching-frame (states frame theme)
             let
                 self? $ decode-map-as
@@ -5352,9 +5060,8 @@
                       (:none) |
                     space-x 16
                     comp-theme-menu (>> states :theme) theme
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States (Map Tag app.schema/WireValue) (Option Tag) (-> respo.schema/Component) (:features :io :state) (:open :decode)
-        'read-watching-frame $ %{} 'CodeEntry (:doc |)
+        'read-watching-frame $ %{} 'CodeEntry
           :code $ quote $ defn read-watching-frame (raw)
             match
               try-decode-map-as raw $ Map Tag app.schema/WireValue
@@ -5364,29 +5071,25 @@
                   try-decode-map-as raw $ Option $ Map Tag app.schema/WireValue
                   (:ok opt) opt
                   (:err _e2) None
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option $ Map Tag app.schema/WireValue
             :generics Raw
-        'style-container $ %{} 'CodeEntry (:doc |)
+        'style-container $ %{} 'CodeEntry
           :code $ quote $ def style-container
             {} $ :padding "|40px 16px 0 16px"
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-tip $ %{} 'CodeEntry (:doc |)
+        'style-tip $ %{} 'CodeEntry
           :code $ quote $ def style-tip
             {} (:font-family "|Josefin Sans")
               :background-color $ hsl 0 0 100 0.3
               :border-radius |4px
               :padding "|4px 8px"
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-title $ %{} 'CodeEntry (:doc |)
+        'style-title $ %{} 'CodeEntry
           :code $ quote $ def style-title
             {} $ :font-family "|Josefin Sans"
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'watched-entry $ %{} 'CodeEntry (:doc |)
+        'watched-entry $ %{} 'CodeEntry
           :code $ quote $ defn watched-entry (states bookmark entry focus theme)
             div
               {} (:class-name css/flex)
@@ -5401,23 +5104,21 @@
                       , expr focus ([]) (#{}) false :inline true false theme 0
                 (app.schema/CirruLeafShape leaf)
                   span $ {} $ :inner-text (:text leaf)
-          :examples $ []
           :schema $ quote $ Fn app.client-updater/States app.bookmark/%bookmark app.schema/CodeEntry (List String) Tag (-> respo.schema/Element) (:features :io :state)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.comp.watching
-          :require
-            respo.util.format :refer $ hsl
-            respo.core :refer $ defcomp >> <> span div input pre a
-            respo.comp.space :refer $ space-x space-y
-            app.comp.expr :refer $ comp-expr
-            app.comp.page-editor :refer $ comp-doc
-            app.comp.theme-menu :refer $ comp-theme-menu
-            respo-ui.css :as css
-            app.bookmark :as bookmark
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.comp.watching $ :require
+          respo.util.format :refer $ hsl
+          respo.core :refer $ defcomp >> <> span div input pre a
+          respo.comp.space :refer $ space-x space-y
+          app.comp.expr :refer $ comp-expr
+          app.comp.page-editor :refer $ comp-doc
+          app.comp.theme-menu :refer $ comp-theme-menu
+          respo-ui.css :as css
+          app.bookmark :as bookmark
+          app.schema :as app-schema
     'app.config $ %{} 'FileEntry
       :defs $ {}
-        'SiteConfig $ %{} 'CodeEntry (:doc |)
+        'SiteConfig $ %{} 'CodeEntry
           :code $ quote $ defstruct SiteConfig
             :port $ Option Number
             :title String
@@ -5425,165 +5126,131 @@
             :theme String
             :storage-key String
             :storage-file String
-          :examples $ []
           :schema $ quote StructDef
-        'dev? $ %{} 'CodeEntry (:doc |)
+        'dev? $ %{} 'CodeEntry
           :code $ quote $ def dev?
             = |dev $
               get-env |mode
               , .unwrap-or |release
-          :examples $ []
           :schema $ quote Bool
-        'site $ %{} 'CodeEntry (:doc |)
+        'site $ %{} 'CodeEntry
           :code $ quote $ def site
             SiteConfig :port None :title "|Calcit Editor" :icon |https://cdn.tiye.me/logo/cirru.png :theme |#eeeeff :storage-key |calcit-storage :storage-file |calcit.cirru
-          :examples $ []
           :schema $ quote SiteConfig
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.config
-          :require $ app.schema :as schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.config $ :require (app.schema :as schema)
     'app.keycode $ %{} 'FileEntry
       :defs $ {}
-        'b $ %{} 'CodeEntry (:doc |)
+        'b $ %{} 'CodeEntry
           :code $ quote $ def b 66
-          :examples $ []
           :schema $ quote Number
-        'backspace $ %{} 'CodeEntry (:doc |)
+        'backspace $ %{} 'CodeEntry
           :code $ quote $ def backspace 8
-          :examples $ []
           :schema $ quote Number
-        'c $ %{} 'CodeEntry (:doc |)
+        'c $ %{} 'CodeEntry
           :code $ quote $ def c 67
-          :examples $ []
           :schema $ quote Number
-        'd $ %{} 'CodeEntry (:doc |)
+        'd $ %{} 'CodeEntry
           :code $ quote $ def d 68
-          :examples $ []
           :schema $ quote Number
-        'down $ %{} 'CodeEntry (:doc |)
+        'down $ %{} 'CodeEntry
           :code $ quote $ def down 40
-          :examples $ []
           :schema $ quote Number
-        'e $ %{} 'CodeEntry (:doc |)
+        'e $ %{} 'CodeEntry
           :code $ quote $ def e 69
-          :examples $ []
           :schema $ quote Number
-        'enter $ %{} 'CodeEntry (:doc |)
+        'enter $ %{} 'CodeEntry
           :code $ quote $ def enter 13
-          :examples $ []
           :schema $ quote Number
-        'escape $ %{} 'CodeEntry (:doc |)
+        'escape $ %{} 'CodeEntry
           :code $ quote $ def escape 27
-          :examples $ []
           :schema $ quote Number
-        'f $ %{} 'CodeEntry (:doc |)
+        'f $ %{} 'CodeEntry
           :code $ quote $ def f 70
-          :examples $ []
           :schema $ quote Number
-        'i $ %{} 'CodeEntry (:doc |)
+        'i $ %{} 'CodeEntry
           :code $ quote $ def i 73
-          :examples $ []
           :schema $ quote Number
-        'j $ %{} 'CodeEntry (:doc |)
+        'j $ %{} 'CodeEntry
           :code $ quote $ def j 74
-          :examples $ []
           :schema $ quote Number
-        'k $ %{} 'CodeEntry (:doc |)
+        'k $ %{} 'CodeEntry
           :code $ quote $ def k 75
-          :examples $ []
           :schema $ quote Number
-        'left $ %{} 'CodeEntry (:doc |)
+        'left $ %{} 'CodeEntry
           :code $ quote $ def left 37
-          :examples $ []
           :schema $ quote Number
-        'num-4 $ %{} 'CodeEntry (:doc |)
+        'num-4 $ %{} 'CodeEntry
           :code $ quote $ def num-4 52
-          :examples $ []
           :schema $ quote Number
-        'o $ %{} 'CodeEntry (:doc |)
+        'o $ %{} 'CodeEntry
           :code $ quote $ def o 79
-          :examples $ []
           :schema $ quote Number
-        'p $ %{} 'CodeEntry (:doc |)
+        'p $ %{} 'CodeEntry
           :code $ quote $ def p 80
-          :examples $ []
           :schema $ quote Number
-        'period $ %{} 'CodeEntry (:doc |)
+        'period $ %{} 'CodeEntry
           :code $ quote $ def period 190
-          :examples $ []
           :schema $ quote Number
-        'right $ %{} 'CodeEntry (:doc |)
+        'right $ %{} 'CodeEntry
           :code $ quote $ def right 39
-          :examples $ []
           :schema $ quote Number
-        's $ %{} 'CodeEntry (:doc |)
+        's $ %{} 'CodeEntry
           :code $ quote $ def s 83
-          :examples $ []
           :schema $ quote Number
-        'slash $ %{} 'CodeEntry (:doc |)
+        'slash $ %{} 'CodeEntry
           :code $ quote $ def slash 191
-          :examples $ []
           :schema $ quote Number
-        'space $ %{} 'CodeEntry (:doc |)
+        'space $ %{} 'CodeEntry
           :code $ quote $ def space 32
-          :examples $ []
           :schema $ quote Number
-        'tab $ %{} 'CodeEntry (:doc |)
+        'tab $ %{} 'CodeEntry
           :code $ quote $ def tab 9
-          :examples $ []
           :schema $ quote Number
-        'up $ %{} 'CodeEntry (:doc |)
+        'up $ %{} 'CodeEntry
           :code $ quote $ def up 38
-          :examples $ []
           :schema $ quote Number
-        'v $ %{} 'CodeEntry (:doc |)
+        'v $ %{} 'CodeEntry
           :code $ quote $ def v 86
-          :examples $ []
           :schema $ quote Number
-        'x $ %{} 'CodeEntry (:doc |)
+        'x $ %{} 'CodeEntry
           :code $ quote $ def x 88
-          :examples $ []
           :schema $ quote Number
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.keycode
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.keycode
     'app.polyfill $ %{} 'FileEntry
       :defs $ {}
-        'CanvasContextHost $ %{} 'CodeEntry (:doc |)
+        'CanvasContextHost $ %{} 'CodeEntry
           :code $ quote $ deftrait CanvasContextHost (:font 'String)
             .measure-text $ Fn app.polyfill/CanvasContextHost String $ -> app.polyfill/TextMetricsHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :measure-text |measureText
             :writable $ #{} :font
           :schema $ quote Trait
-        'CanvasHost $ %{} 'CodeEntry (:doc |)
+        'CanvasHost $ %{} 'CodeEntry
           :code $ quote $ deftrait CanvasHost
             .get-context $ Fn app.polyfill/CanvasHost String $ -> app.polyfill/CanvasContextHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :get-context |getContext
           :schema $ quote Trait
-        'PolyfillDocumentHost $ %{} 'CodeEntry (:doc |)
+        'PolyfillDocumentHost $ %{} 'CodeEntry
           :code $ quote $ deftrait PolyfillDocumentHost
             .create-element $ Fn app.polyfill/PolyfillDocumentHost String $ -> app.polyfill/CanvasHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} $ :create-element |createElement
           :schema $ quote Trait
-        'TextMetricsHost $ %{} 'CodeEntry (:doc |)
+        'TextMetricsHost $ %{} 'CodeEntry
           :code $ quote $ deftrait TextMetricsHost (:width 'Number)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
           :schema $ quote Trait
-        'ctx $ %{} 'CodeEntry (:doc |)
+        'ctx $ %{} 'CodeEntry
           :code $ quote $ defn ctx ()
             let
                 document $ js-cast js/document 'app.polyfill/PolyfillDocumentHost
                 canvas $ .create-element document |canvas
               .get-context canvas |2d
-          :examples $ []
           :schema $ quote $ Fn (-> CanvasContextHost) (:features :js-ffi)
-        'text-width* $ %{} 'CodeEntry (:doc |)
+        'text-width* $ %{} 'CodeEntry
           :code $ quote $ defn text-width* (content font-size font-family)
             let
                 context $ ctx
@@ -5591,21 +5258,18 @@
               decode-map-as
                 .-width $ .measure-text context content
                 , 'Number
-          :examples $ []
           :schema $ quote $ Fn String Number String (-> Number) (:features :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.polyfill
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.polyfill
     'app.schema $ %{} 'FileEntry
       :defs $ {}
-        'BookmarkTarget $ %{} 'CodeEntry (:doc |)
+        'BookmarkTarget $ %{} 'CodeEntry
           :code $ quote $ defenum BookmarkTarget (:ns String) (:def String String) (:entry String)
-          :examples $ []
           :schema $ quote EnumDef
-        'CirruExpr $ %{} 'CodeEntry (:doc |)
+        'CirruExpr $ %{} 'CodeEntry
           :code $ quote $ def CirruExpr CirruExprShape
-          :examples $ []
           :schema $ quote StructDef
-        'CirruExprMethods $ %{} 'CodeEntry (:doc |)
+        'CirruExprMethods $ %{} 'CodeEntry
           :code $ quote $ defimpl CirruExprShape app.schema/CirruExprTrait
             .get $ fn (self p)
               fn-type $ Fn CirruExprShape String $ -> (Option app.schema/CirruNode)
@@ -5733,7 +5397,6 @@
             .cirru-kind $ fn (_self)
               fn-type $ Fn CirruExprShape $ -> Tag
               , :expr
-          :examples $ []
           :schema $ quote Impl
           :tests $ [] $ %{} 'TestEntry (:name |nested-edit-query-and-commands)
             :code $ quote $ let
@@ -5806,13 +5469,12 @@
                   fn-type $ Fn app.schema/CirruNode $ -> app.schema/CirruNode
                   do tail
             :tags $ #{} :unit
-        'CirruExprShape $ %{} 'CodeEntry (:doc |)
+        'CirruExprShape $ %{} 'CodeEntry
           :code $ quote $ defstruct :Expr (:by String) (:at Number)
             :data $ Map String app.schema/CirruNode
             :impls app.schema/CirruExprTrait
-          :examples $ []
           :schema $ quote StructDef
-        'CirruExprTrait $ %{} 'CodeEntry (:doc |)
+        'CirruExprTrait $ %{} 'CodeEntry
           :code $ quote $ deftrait CirruExprTrait
             .get $ Fn app.schema/CirruExprShape String $ -> (Option app.schema/CirruNode)
             .get-in $ Fn app.schema/CirruExprShape (List String)
@@ -5851,13 +5513,11 @@
             .dispatch $ Fn app.schema/CirruExprShape (List app.schema/NodeCommand) (-> app.schema/CirruNode)
             .compact $ Fn app.schema/CirruExprShape $ -> (List app.schema/CirruSyntax)
             .cirru-kind $ Fn app.schema/CirruExprShape $ -> Tag
-          :examples $ []
           :schema $ quote Trait
-        'CirruLeaf $ %{} 'CodeEntry (:doc |)
+        'CirruLeaf $ %{} 'CodeEntry
           :code $ quote $ def CirruLeaf CirruLeafShape
-          :examples $ []
           :schema $ quote StructDef
-        'CirruLeafMethods $ %{} 'CodeEntry (:doc |)
+        'CirruLeafMethods $ %{} 'CodeEntry
           :code $ quote $ defimpl CirruLeafShape app.schema/CirruLeafTrait
             .= $ fn (self x)
               fn-type $ Fn CirruLeafShape app.schema/CirruNode $ -> Bool
@@ -5868,7 +5528,6 @@
             .cirru-kind $ fn (_self)
               fn-type $ Fn CirruLeafShape $ -> Tag
               , :leaf
-          :examples $ []
           :schema $ quote Impl
           :tests $ [] $ %{} 'TestEntry (:name |typed-node-equality-and-origin)
             :code $ quote $ let
@@ -5883,23 +5542,19 @@
               assert= true $ app.client-util/leaf? first-leaf
               assert= false $ app.client-util/leaf? |keep
             :tags $ #{} :unit
-        'CirruLeafShape $ %{} 'CodeEntry (:doc |)
+        'CirruLeafShape $ %{} 'CodeEntry
           :code $ quote $ defstruct :Leaf (:at Number) (:by String) (:text String) (:impls app.schema/CirruLeafTrait)
-          :examples $ []
           :schema $ quote StructDef
-        'CirruLeafTrait $ %{} 'CodeEntry (:doc |)
+        'CirruLeafTrait $ %{} 'CodeEntry
           :code $ quote $ deftrait CirruLeafTrait
             .= $ Fn app.schema/CirruLeafShape app.schema/CirruNode $ -> Bool
             .cirru-kind $ Fn app.schema/CirruLeafShape $ -> Tag
-          :examples $ []
           :schema $ quote Trait
-        'CirruNode $ %{} 'CodeEntry (:doc |)
+        'CirruNode $ %{} 'CodeEntry
           :code $ quote $ defunion CirruNode app.schema/CirruLeafShape app.schema/CirruExprShape
-          :examples $ []
           :schema $ quote UnionDef
-        'CirruSyntax $ %{} 'CodeEntry (:doc |)
+        'CirruSyntax $ %{} 'CodeEntry
           :code $ quote $ defunion CirruSyntax String (List app.schema/CirruSyntax)
-          :examples $ []
           :schema $ quote UnionDef
         'CodeEntry $ %{} 'CodeEntry
           :doc "|Internal editable entry. source-entry retains the complete official CLI entry view through moves and copies; None denotes a newly created entry. It is source data, not nominal identity or authorization."
@@ -5907,15 +5562,12 @@
             defstruct :CodeEntry (:doc String) (:code app.schema/CirruNode)
               :examples $ List app.schema/WireValue
               :source-entry $ Option String
-          :examples $ []
           :schema $ quote StructDef
-        'DefaultConfigValue $ %{} 'CodeEntry (:doc |)
+        'DefaultConfigValue $ %{} 'CodeEntry
           :code $ quote $ defunion DefaultConfigValue Number String (List String)
-          :examples $ []
           :schema $ quote UnionDef
-        'DependencyKey $ %{} 'CodeEntry (:doc |)
+        'DependencyKey $ %{} 'CodeEntry
           :code $ quote $ defenum DependencyKey (:def String String) (:reference String String)
-          :examples $ []
           :schema $ quote EnumDef
         'DispatchOp $ %{} 'CodeEntry
           :doc "|Framework slot representative for the legacy enum dispatch boundary. This sentinel is never sent."
@@ -5997,45 +5649,36 @@
             :manual-state/abstract
             :manual-state/draft-box
             :unhandled
-          :examples $ []
           :schema $ quote EnumDef
-        'FileEntry $ %{} 'CodeEntry (:doc |)
+        'FileEntry $ %{} 'CodeEntry
           :code $ quote $ def FileEntry
             defstruct :FileEntry (:ns app.schema/CodeEntry)
               :defs $ Map String app.schema/CodeEntry
               :source-view $ Option String
-          :examples $ []
           :schema $ quote StructDef
-        'GraphItem $ %{} 'CodeEntry (:doc |)
+        'GraphItem $ %{} 'CodeEntry
           :code $ quote $ defenum GraphItem (:item app.schema/DependencyKey String)
-          :examples $ []
           :schema $ quote EnumDef
-        'NodeCommand $ %{} 'CodeEntry (:doc |)
+        'NodeCommand $ %{} 'CodeEntry
           :code $ quote $ defenum NodeCommand (:update String) (:update-last) (:update-nth Number) (:replace app.schema/CirruNode) (:dissoc String) (:assoc String app.schema/CirruNode) (:append app.schema/CirruNode) (:prepend app.schema/CirruNode)
-          :examples $ []
           :schema $ quote EnumDef
-        'NotificationField $ %{} 'CodeEntry (:doc |)
+        'NotificationField $ %{} 'CodeEntry
           :code $ quote $ defunion NotificationField String Number Tag
-          :examples $ []
           :schema $ quote UnionDef
-        'RouterPayload $ %{} 'CodeEntry (:doc |)
+        'RouterPayload $ %{} 'CodeEntry
           :code $ quote $ defenum RouterPayload (:files app.schema/WireValue) (:graph app.schema/WireValue) (:editor app.schema/WireValue) (:profile app.schema/WireValue) (:search app.schema/WireValue) (:watching app.schema/WireValue) (:configs app.schema/WireValue) (:login) (:unknown)
-          :examples $ []
           :schema $ quote EnumDef
-        'RouterView $ %{} 'CodeEntry (:doc |)
+        'RouterView $ %{} 'CodeEntry
           :code $ quote $ defenum RouterView (:files) (:graph) (:editor) (:profile) (:search) (:configs) (:watching String) (:login) (:unknown)
-          :examples $ []
           :schema $ quote EnumDef
-        'ServerMessage $ %{} 'CodeEntry (:doc |)
+        'ServerMessage $ %{} 'CodeEntry
           :code $ quote $ defenum ServerMessage
             :snapshot $ Map Tag app.schema/WireValue
-          :examples $ []
           :schema $ quote EnumDef
-        'WireValue $ %{} 'CodeEntry (:doc |)
+        'WireValue $ %{} 'CodeEntry
           :code $ quote $ defunion WireValue Bool Number String Tag Symbol app.schema/CirruNode app.schema/CodeEntry app.schema/FileEntry app.schema/DependencyKey app.schema/RouterView app.schema/RouterPayload app.schema/BookmarkTarget app.bookmark/%bookmark (Option app.schema/WireValue) (List app.schema/WireValue) (Set app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
-          :examples $ []
           :schema $ quote UnionDef
-        'append-node-path $ %{} 'CodeEntry (:doc |)
+        'append-node-path $ %{} 'CodeEntry
           :code $ quote $ defn append-node-path (expr path node)
             if (empty? path) (raise |Expected-nonempty-node-path)
               let
@@ -6048,9 +5691,8 @@
                     (app.schema/CirruExprShape child)
                       assoc expr :data $ assoc (:data expr) key $ append-node-path child remaining node
                     (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape (List String) CirruNode (-> CirruExprShape)
-        'assoc-node-path $ %{} 'CodeEntry (:doc |)
+        'assoc-node-path $ %{} 'CodeEntry
           :code $ quote $ defn assoc-node-path (expr path node)
             if (empty? path) (raise |Expected-nonempty-node-path)
               let
@@ -6063,14 +5705,12 @@
                     (app.schema/CirruExprShape child)
                       assoc expr :data $ assoc (:data expr) key $ assoc-node-path child remaining node
                     (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape (List String) CirruNode (-> CirruExprShape)
         'cirru-compact $ %{} 'CodeEntry
           :doc "|a cloned version of tree->cirru to simplify dependency issues"
           :code $ quote $ defn cirru-compact (x) (node->syntax x)
-          :examples $ []
           :schema $ quote $ Fn CirruNode (-> CirruSyntax)
-        'cirru-node-equal? $ %{} 'CodeEntry (:doc |)
+        'cirru-node-equal? $ %{} 'CodeEntry
           :code $ quote $ defn cirru-node-equal? (a b)
             match a
               (app.schema/CirruLeafShape leaf)
@@ -6101,16 +5741,14 @@
                               .unwrap $ get (:data other)
                                 .unwrap $ nth other-keys idx
                         , false
-          :examples $ []
           :schema $ quote $ Fn CirruNode CirruNode (-> Bool)
-        'configs $ %{} 'CodeEntry (:doc |)
+        'configs $ %{} 'CodeEntry
           :code $ quote $ def configs
             {} (:port 6001) (:expose-port 6011) (:init-fn |app.main/main!) (:reload-fn |app.main/reload!)
               :modules $ []
               :version |0.0.1
-          :examples $ []
           :schema $ quote $ Map Tag DefaultConfigValue
-        'database $ %{} 'CodeEntry (:doc |)
+        'database $ %{} 'CodeEntry
           :code $ quote $ def database
             let
                 empty-map $ assert-type ({}) (Map WireValue WireValue)
@@ -6125,9 +5763,8 @@
                 assoc :entries empty-map
                 assoc :usages-dict empty-map
                 assoc :deps-dict empty-map
-          :examples $ []
           :schema $ quote $ Map Tag WireValue
-        'dispatch-node-commands $ %{} 'CodeEntry (:doc |)
+        'dispatch-node-commands $ %{} 'CodeEntry
           :code $ quote $ defn dispatch-node-commands (expr commands)
             if (empty? commands) (raise |Expected-nonempty-node-commands)
               let
@@ -6160,15 +5797,13 @@
                     assoc expr :data $ bisection/assoc-append (:data expr) node
                   (:prepend node)
                     assoc expr :data $ bisection/assoc-prepend (:data expr) node
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape (List NodeCommand) (-> CirruNode)
-        'expr->syntax $ %{} 'CodeEntry (:doc |)
+        'expr->syntax $ %{} 'CodeEntry
           :code $ quote $ defn expr->syntax (expr)
             -> (:data expr) keys .to-list (sort &compare)
               map $ fn (key)
                 fn-type $ Fn String $ -> CirruSyntax
                 node->syntax $ .unwrap $ get (:data expr) key
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape
             -> $ List CirruSyntax
         'find-node-path $ %{} 'CodeEntry
@@ -6209,19 +5844,16 @@
                             (:some found) (Some found)
                             (:none)
                               recur $ rest pairs
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape CirruNode (List String) (Option String)
             -> $ Option $ List String
-        'internal-entry-fields $ %{} 'CodeEntry (:doc |)
+        'internal-entry-fields $ %{} 'CodeEntry
           :code $ quote $ defn internal-entry-fields (raw _expected-name)
             decode-map-as raw $ Map Tag app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn Input Tag
             -> $ Map Tag WireValue
             :generics Input
-        'map-field $ %{} 'CodeEntry (:doc |)
+        'map-field $ %{} 'CodeEntry
           :code $ quote $ defn map-field (data key) (get data key)
-          :examples $ []
           :schema $ quote $ Fn (Map K V) K
             -> $ Option V
             :generics K V
@@ -6231,7 +5863,6 @@
             match node
               (app.schema/CirruLeafShape leaf) (:text leaf)
               (app.schema/CirruExprShape expr) (expr->syntax expr)
-          :examples $ []
           :schema $ quote $ Fn CirruNode (-> CirruSyntax)
           :tests $ []
             %{} 'TestEntry (:name |ordered-nested-syntax)
@@ -6254,7 +5885,7 @@
             %{} 'TestEntry (:expect-trap |Expected-Cirru-node-Struct) (:name |reject-invalid-legacy-child)
               :code $ quote $ read-node |not-a-cirru-node
               :tags $ #{} :unit
-        'node-at-path $ %{} 'CodeEntry (:doc |)
+        'node-at-path $ %{} 'CodeEntry
           :code $ quote $ defn node-at-path (node path)
             if (empty? path) (Some node)
               match node
@@ -6266,24 +5897,21 @@
                     (:some child)
                       node-at-path child $ rest path
                     (:none) None
-          :examples $ []
           :schema $ quote $ Fn CirruNode (List String)
             -> $ Option CirruNode
-        'open-state-fields $ %{} 'CodeEntry (:doc |)
+        'open-state-fields $ %{} 'CodeEntry
           :code $ quote $ defn open-state-fields (raw)
             match
               try-decode-map-as raw $ Map Tag app.schema/WireValue
               (:ok m) m
               (:err _e)
                 assert-type ({}) (Map Tag WireValue)
-          :examples $ []
           :schema $ quote $ Fn Input
             -> $ Map Tag WireValue
             :generics Input
-        'optional-legacy-value $ %{} 'CodeEntry (:doc |)
+        'optional-legacy-value $ %{} 'CodeEntry
           :code $ quote $ defn optional-legacy-value (raw)
             if (nil? raw) None $ Some raw
-          :examples $ []
           :schema $ quote $ Fn T
             -> $ Option T
             :generics T
@@ -6292,7 +5920,7 @@
             :code $ quote $ do
               assert= (Some false) (optional-legacy-value false)
               assert= (Some |value) (optional-legacy-value |value)
-        'page-data $ %{} 'CodeEntry (:doc |)
+        'page-data $ %{} 'CodeEntry
           :code $ quote $ def page-data
             let
                 empty-set $ assert-type (#{}) (Set WireValue)
@@ -6312,9 +5940,8 @@
                 assert-type ({}) (Map Tag WireValue)
                 assoc :files files
                 assoc :editor editor
-          :examples $ []
           :schema $ quote $ Map Tag WireValue
-        'read-code-entry $ %{} 'CodeEntry (:doc |)
+        'read-code-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-code-entry (raw)
             match (try-decode-map-as raw CodeEntry)
               (:ok entry) entry
@@ -6334,14 +5961,12 @@
                       (:some se) (read-source-option se)
                       (:none) None
                   CodeEntry :doc doc :code code :examples examples :source-entry source-entry
-          :examples $ []
           :schema $ quote $ Fn Raw (-> CodeEntry) (:generics Raw)
         'read-dependency-key $ %{} 'CodeEntry
           :doc "|Read an anonymous dependency key from the editor protocol."
           :code $ quote $ defn read-dependency-key (raw) (decode-map-as raw DependencyKey)
-          :examples $ []
           :schema $ quote $ Fn T (-> DependencyKey) (:generics T)
-        'read-dependency-map $ %{} 'CodeEntry (:doc |)
+        'read-dependency-map $ %{} 'CodeEntry
           :code $ quote $ defn read-dependency-map (raw)
             filter-map-kv
               decode-map-as raw $ Map Dynamic $ Set Dynamic
@@ -6350,15 +5975,13 @@
                   -> $ MapEntryDecision DependencyKey $ Set DependencyKey
                   :open :decode
                 MapEntryDecision :keep (read-dependency-key key) (.map links read-dependency-key)
-          :examples $ []
           :schema $ quote $ Fn T
             -> $ Map DependencyKey $ Set DependencyKey
             :generics T
             :open :decode
-        'read-dependency-set $ %{} 'CodeEntry (:doc |)
+        'read-dependency-set $ %{} 'CodeEntry
           :code $ quote $ defn read-dependency-set (raw)
             decode-map-as raw $ Set DependencyKey
-          :examples $ []
           :schema $ quote $ Fn T
             -> $ Set DependencyKey
             :generics T
@@ -6368,9 +5991,8 @@
             match (read-node raw)
               (CirruExprShape expr) expr
               _ $ raise "|Expected Cirru expression node"
-          :examples $ []
           :schema $ quote $ Fn Raw (-> CirruExprShape) (:generics Raw)
-        'read-file-entry $ %{} 'CodeEntry (:doc |)
+        'read-file-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-file-entry (raw)
             match (try-decode-map-as raw FileEntry)
               (:ok file) file
@@ -6388,7 +6010,6 @@
                       (:some sv) (read-source-option sv)
                       (:none) None
                   FileEntry :ns ns-entry :defs defs :source-view source-view
-          :examples $ []
           :schema $ quote $ Fn Raw (-> FileEntry) (:generics Raw)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-entry-fields-recover-to-local-model)
             :code $ quote $ let
@@ -6401,7 +6022,7 @@
               assert= expected $ read-file-entry $ .unwrap
                 try-parse-cirru-edn-as (format-cirru-edn legacy) app.schema/WireValue
             :tags $ #{} :unit
-        'read-node $ %{} 'CodeEntry (:doc |)
+        'read-node $ %{} 'CodeEntry
           :code $ quote $ defn read-node (raw)
             match (try-decode-map-as raw CirruNode)
               (:ok node) node
@@ -6432,7 +6053,6 @@
                             assert-type (CirruExprShape :at at :by by :data data) CirruNode
                           raise |Unknown-Cirru-node-kind
                   (:none) (raise |Expected-Cirru-node-Struct)
-          :examples $ []
           :schema $ quote $ Fn Raw (-> CirruNode) (:generics Raw) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |checked-wire-recovery-keeps-local-identity)
             :code $ quote $ let
@@ -6449,17 +6069,16 @@
               assert= true $ identical? root $ .unwrap
                 node-at-path root $ []
             :tags $ #{} :unit
-        'read-optional-code-entry $ %{} 'CodeEntry (:doc |)
+        'read-optional-code-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-optional-code-entry (raw)
             match
               try-decode-map-as raw $ Option CodeEntry
               (:ok opt) opt
               (:err _e) None
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option CodeEntry
             :generics Raw
-        'read-optional-file-entry $ %{} 'CodeEntry (:doc |)
+        'read-optional-file-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-optional-file-entry (raw)
             if (enum? raw)
               match raw
@@ -6468,7 +6087,6 @@
                 (:none) None
                 _ $ raise |Expected-optional-file-entry
               raise |Expected-optional-file-entry
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option FileEntry
             :generics Raw
@@ -6499,11 +6117,10 @@
                       try-decode-map-as value $ Option String
                       (:ok opt) opt
                       (:err _e2) None
-          :examples $ []
           :schema $ quote $ Fn (Option T)
             -> $ Option String
             :generics T
-        'read-source-option $ %{} 'CodeEntry (:doc |)
+        'read-source-option $ %{} 'CodeEntry
           :code $ quote $ defn read-source-option (raw)
             if (enum? raw)
               match raw
@@ -6512,12 +6129,11 @@
                   Some $ decode-map-as view 'String
                 _ $ raise |Expected-optional-source-view
               raise |Expected-optional-source-view
-          :examples $ []
           :schema $ quote $ Fn Raw
             -> $ Option String
             :generics Raw
             :open :decode
-        'router $ %{} 'CodeEntry (:doc |)
+        'router $ %{} 'CodeEntry
           :code $ quote $ def router
             let
                 none-val $ assert-type None $ Option WireValue
@@ -6528,9 +6144,8 @@
                 assoc :title none-val
                 assoc :data empty-map
                 assoc :router none-val
-          :examples $ []
           :schema $ quote $ Map Tag WireValue
-        'session $ %{} 'CodeEntry (:doc |)
+        'session $ %{} 'CodeEntry
           :code $ quote $ def session
             let
                 empty-list $ assert-type ([]) (List WireValue)
@@ -6551,14 +6166,12 @@
                 assoc :notifications empty-list
                 assoc :writer writer
                 assoc :theme :star-trail
-          :examples $ []
           :schema $ quote $ Map Tag WireValue
-        'string-equal-legacy? $ %{} 'CodeEntry (:doc |)
+        'string-equal-legacy? $ %{} 'CodeEntry
           :code $ quote $ defn string-equal-legacy? (expected raw)
             match (try-decode-map-as raw String)
               (:ok actual) (= expected actual)
               (:err _) false
-          :examples $ []
           :schema $ quote $ Fn String T (-> Bool) (:generics T)
           :tests $ [] $ %{} 'TestEntry (:name |typed-and-legacy-values)
             :code $ quote $ do
@@ -6566,15 +6179,14 @@
               assert= false $ string-equal-legacy? |abc |def
               assert= false $ string-equal-legacy? |abc None
               assert= false $ string-equal-legacy? |abc false
-        'struct->wire $ %{} 'CodeEntry (:doc |)
+        'struct->wire $ %{} 'CodeEntry
           :code $ quote $ defn struct->wire (s)
             match (try-struct->map s)
               (:some fields)
                 decode-map-as fields $ Map app.schema/WireValue app.schema/WireValue
               (:none) (decode-map-as s app.schema/WireValue)
-          :examples $ []
           :schema $ quote $ Fn S (-> WireValue) (:generics S) (:open :decode)
-        'syntax->node $ %{} 'CodeEntry (:doc |)
+        'syntax->node $ %{} 'CodeEntry
           :code $ quote $ defn syntax->node (syntax author timestamp)
             match syntax
               (String text) (CirruLeafShape :by author :at timestamp :text text)
@@ -6589,27 +6201,24 @@
                       , author timestamp
                     rest remaining
                     bisection-core/bisect next-id bisection-core/max-id
-          :examples $ []
           :schema $ quote $ Fn CirruSyntax String Number (-> CirruNode)
-        'update-expr-data $ %{} 'CodeEntry (:doc |)
+        'update-expr-data $ %{} 'CodeEntry
           :code $ quote $ defn update-expr-data (self f)
             assoc self :data $ f $ :data self
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape
             Fn (Map String CirruNode)
               -> $ Map String CirruNode
             -> CirruExprShape
-        'update-expr-data-at $ %{} 'CodeEntry (:doc |)
+        'update-expr-data-at $ %{} 'CodeEntry
           :code $ quote $ defn update-expr-data-at (self p f)
             update-expr-data self $ fn (d)
               fn-type $ Fn (Map String app.schema/CirruNode)
                 -> $ Map String app.schema/CirruNode
               update d p f
-          :examples $ []
           :schema $ quote $ Fn CirruExprShape String
             Fn CirruNode $ -> CirruNode
             -> CirruExprShape
-        'user $ %{} 'CodeEntry (:doc |)
+        'user $ %{} 'CodeEntry
           :code $ quote $ def user
             let
                 none-val $ assert-type None $ Option WireValue
@@ -6621,9 +6230,8 @@
                 assoc :avatar none-val
                 assoc :password none-val
                 assoc :theme :star-trail
-          :examples $ []
           :schema $ quote $ Map Tag WireValue
-        'wire->str $ %{} 'CodeEntry (:doc |)
+        'wire->str $ %{} 'CodeEntry
           :code $ quote $ defn wire->str (v)
             match v
               (String s) s
@@ -6631,70 +6239,60 @@
               (Bool b) (str b)
               (Tag t) (to-string t)
               _ |
-          :examples $ []
           :schema $ quote $ Fn WireValue (-> String)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.schema
-          :require (bisection-key.core :as bisection-core) (bisection-key.util :as bisection) (app.bookmark :as bookmark)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.schema $ :require (bisection-key.core :as bisection-core) (bisection-key.util :as bisection) (app.bookmark :as bookmark)
     'app.server $ %{} 'FileEntry
       :defs $ {}
-        '*client-caches $ %{} 'CodeEntry (:doc |)
+        '*client-caches $ %{} 'CodeEntry
           :code $ quote $ defref *client-caches
             assert-type ({})
               Map String $ Map schema/WireValue schema/WireValue
-          :examples $ []
           :schema $ quote $ Ref
             Map String $ Map schema/WireValue schema/WireValue
-        '*reader-db $ %{} 'CodeEntry (:doc |)
+        '*reader-db $ %{} 'CodeEntry
           :code $ quote $ defref *reader-db @*writer-db
-          :examples $ []
           :schema $ quote $ Ref (Map schema/WireValue schema/WireValue)
-        '*writer-db $ %{} 'CodeEntry (:doc |)
+        '*writer-db $ %{} 'CodeEntry
           :code $ quote $ defref *writer-db
             assoc initial-db :sessions $ assert-type ({}) (Map schema/WireValue schema/WireValue)
-          :examples $ []
           :schema $ quote $ Ref (Map schema/WireValue schema/WireValue)
-        'ChalkHost $ %{} 'CodeEntry (:doc |)
+        'ChalkHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ChalkHost
             .gray $ Fn app.server/ChalkHost String $ -> String
             .blue $ Fn app.server/ChalkHost String $ -> String
             .red $ Fn app.server/ChalkHost String $ -> String
             .yellow $ Fn app.server/ChalkHost String $ -> String
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
-        'GazeWatcherHost $ %{} 'CodeEntry (:doc |)
+        'GazeWatcherHost $ %{} 'CodeEntry
           :code $ quote $ deftrait GazeWatcherHost
             .on $ Fn app.server/GazeWatcherHost String
               Fn String (-> Unit) (:features :io :js-ffi :state)
               -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
             :names $ {} $ :on |on
           :schema $ quote Trait
-        'HttpResponseHost $ %{} 'CodeEntry (:doc |)
+        'HttpResponseHost $ %{} 'CodeEntry
           :code $ quote $ deftrait HttpResponseHost
             .set-header $ Fn app.server/HttpResponseHost String String $ -> Unit
             .write-head $ Fn app.server/HttpResponseHost Number $ -> Unit
             .end $ Fn app.server/HttpResponseHost String $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
             :names $ {} (:end |end) (:set-header |setHeader) (:write-head |writeHead)
           :schema $ quote Trait
-        'HttpServerHost $ %{} 'CodeEntry (:doc |)
+        'HttpServerHost $ %{} 'CodeEntry
           :code $ quote $ deftrait HttpServerHost
             .listen $ Fn app.server/HttpServerHost Number
               Fn (-> Unit) (:features :io :js-ffi)
               -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
             :names $ {} $ :listen |listen
           :schema $ quote Trait
-        'compile-all-files! $ %{} 'CodeEntry (:doc |)
+        'compile-all-files! $ %{} 'CodeEntry
           :code $ quote $ defn compile-all-files! (_configs) (save-files! None |system)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
-        'dispatch! $ %{} 'CodeEntry (:doc |)
+        'dispatch! $ %{} 'CodeEntry
           :code $ quote $ defn dispatch! (op sid)
             when config/dev? $ js/console.log |Action op sid
             match op
@@ -6710,9 +6308,8 @@
                   , op sid (new-op-id) (shared/now-ms)
                 Map app.schema/WireValue app.schema/WireValue
             , &unit
-          :examples $ []
           :schema $ quote $ Fn schema/DispatchOp String (-> Unit) (:features :io :js-ffi :state)
-        'expose-files! $ %{} 'CodeEntry (:doc |)
+        'expose-files! $ %{} 'CodeEntry
           :code $ quote $ defn expose-files! (port)
             let
                 create-server! $ js-cast createServer $ Fn
@@ -6752,20 +6349,17 @@
                   println $ str "|port " port "| ok, local configs exposed on " link
                 , &unit
               , &unit
-          :examples $ []
           :schema $ quote $ Fn Number (-> Unit) (:features :io :js-ffi)
-        'initial-db $ %{} 'CodeEntry (:doc |)
+        'initial-db $ %{} 'CodeEntry
           :code $ quote $ def initial-db (load-initial-db!)
-          :examples $ []
           :schema $ quote $ Map schema/WireValue schema/WireValue
-        'load-initial-db! $ %{} 'CodeEntry (:doc |)
+        'load-initial-db! $ %{} 'CodeEntry
           :code $ quote $ defn load-initial-db! ()
             decode-map-as (storage/load-project-state! storage-file) (Map app.schema/WireValue app.schema/WireValue)
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Map schema/WireValue schema/WireValue
             :features :io :js-ffi
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! ()
             if config/dev? $ calcit.js/load-console-formatter!
             let
@@ -6779,9 +6373,8 @@
                 do (start-server! configs) (check-version!)
                   dispatch! (schema/DispatchOp :analyze/refresh-usages-dict) |system
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
-        'make-file-response $ %{} 'CodeEntry (:doc |)
+        'make-file-response $ %{} 'CodeEntry
           :code $ quote $ defn make-file-response (res)
             fn (err content)
               fn-type $ Fn JsObject String (-> Unit) (:features :js-ffi)
@@ -6791,18 +6384,16 @@
                   .end res $ format-cirru-edn $ {}
                     :message $ str err
                 do (.set-header res |Content-Type |text/plain) (.write-head res 200) (.end res content)
-          :examples $ []
           :schema $ quote $ Fn HttpResponseHost
             -> $ Fn JsObject String (-> Unit) (:features :js-ffi)
             :features :js-ffi
-        'new-op-id $ %{} 'CodeEntry (:doc |)
+        'new-op-id $ %{} 'CodeEntry
           :code $ quote $ defn new-op-id ()
             let
                 gen-id! $ js-cast nanoid $ Fn (-> String)
               gen-id!
-          :examples $ []
           :schema $ quote $ Fn (-> String) (:features :js-ffi)
-        'on-file-change! $ %{} 'CodeEntry (:doc |)
+        'on-file-change! $ %{} 'CodeEntry
           :code $ quote $ defn on-file-change! ()
             match
               try-js $ do $ let
@@ -6827,9 +6418,8 @@
                     schema/DispatchOp :notify/push-message $ [] (assert-type :error schema/WireValue) (assert-type error-msg schema/WireValue)
                     , |watcher
                   , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
-        'read-config-port $ %{} 'CodeEntry (:doc |)
+        'read-config-port $ %{} 'CodeEntry
           :code $ quote $ defn read-config-port (configured key)
             let
                 fallback $ fn ()
@@ -6841,16 +6431,14 @@
                 (:none) (fallback)
                 (:some value)
                   if (nil? value) (fallback) (decode-map-as value Number)
-          :examples $ []
           :schema $ quote $ Fn (Option T) Tag (-> Number) (:generics T) (:open :decode)
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! ()
             println $ .gray (js-cast chalk 'app.server/ChalkHost) "|code updated."
             sync-clients! @*reader-db
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-        'render-loop! $ %{} 'CodeEntry (:doc |)
+        'render-loop! $ %{} 'CodeEntry
           :code $ quote $ defn render-loop! ()
             if (not= @*reader-db @*writer-db)
               do (reset! *reader-db @*writer-db) (; println "|render loop") (sync-clients! @*reader-db)
@@ -6860,9 +6448,8 @@
                 render-loop!
                 , &unit
               , 20
-          :examples $ []
           :schema $ quote $ Fn (-> node/NodeTimerHost) (:features :io :js-ffi :state)
-        'run-server! $ %{} 'CodeEntry (:doc |)
+        'run-server! $ %{} 'CodeEntry
           :code $ quote $ defn run-server! (dispatch! port)
             wss-serve! port $ {}
               :on-open $ fn (sid _socket)
@@ -6882,11 +6469,10 @@
                 eprintln error
                 , &unit
               :class-mapper $ {} (:Expr schema/CirruExpr) (:Leaf schema/CirruLeaf)
-          :examples $ []
           :schema $ quote $ Fn
             Fn schema/DispatchOp String (-> Unit) (:features :io :js-ffi :state)
             , Number (-> ws-edn.server/NodeWebSocketServerHost) (:features :io :js-ffi :state)
-        'save-files! $ %{} 'CodeEntry (:doc |)
+        'save-files! $ %{} 'CodeEntry
           :code $ quote $ defn save-files! (selected sid)
             match
               try-js $ do $ let
@@ -6906,9 +6492,8 @@
                       , sid (new-op-id) (shared/now-ms)
                     Map app.schema/WireValue app.schema/WireValue
                   , &unit
-          :examples $ []
           :schema $ quote $ Fn (Option String) String (-> Unit) (:features :io :js-ffi :state) (:open :decode)
-        'start-server! $ %{} 'CodeEntry (:doc |)
+        'start-server! $ %{} 'CodeEntry
           :code $ quote $ defn start-server! (configs)
             pick-port!
               read-config-port (get configs :port) :port
@@ -6933,14 +6518,12 @@
                 (:err error-msg)
                   do (eprintln error-msg) &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
-        'storage-file $ %{} 'CodeEntry (:doc |)
+        'storage-file $ %{} 'CodeEntry
           :code $ quote $ def storage-file
             node/path-join (node/cwd) (:storage-file config/site)
-          :examples $ []
           :schema $ quote String
-        'sync-clients! $ %{} 'CodeEntry (:doc |)
+        'sync-clients! $ %{} 'CodeEntry
           :code $ quote $ defn sync-clients! (db)
             let
                 open-db $ decode-map-as db $ Map app.schema/WireValue app.schema/WireValue
@@ -6962,9 +6545,8 @@
                     swap! *client-caches assoc sid new-store
                 , &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (-> Unit) (:features :io :js-ffi :state)
-        'watch-file! $ %{} 'CodeEntry (:doc |)
+        'watch-file! $ %{} 'CodeEntry
           :code $ quote $ defn watch-file! ()
             let
                 gaze-fn $ js-cast gaze $ Fn JsObject
@@ -6985,35 +6567,33 @@
                         , &unit
                   , &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.server
-          :require (app.schema :as schema)
-            app.updater :refer $ updater
-            app.util.env :refer $ pick-port! pick-http-port!
-            |chalk :default chalk
-            |path :as path
-            |fs :as fs
-            |gaze :default gaze
-            |node:http :refer $ createServer
-            |node:fs :refer $ readFile
-            ws-edn.server :refer $ wss-serve! wss-send! wss-each!
-            app.twig.container :refer $ twig-container
-            app.util.env :refer $ check-version!
-            app.config :as config
-            cumulo-util.file :refer $ write-mildly!
-            app.util.env :refer $ get-cli-configs!
-            |nanoid :refer $ nanoid
-            app.updater.analyze :refer $ parse-all-deps
-            js-ffi.node :as node
-            js-ffi.shared :as shared
-            app.storage :as storage
-            app.updater.watcher :as watcher
-            app.updater.writer :as writer
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.server $ :require (app.schema :as schema)
+          app.updater :refer $ updater
+          app.util.env :refer $ pick-port! pick-http-port!
+          |chalk :default chalk
+          |path :as path
+          |fs :as fs
+          |gaze :default gaze
+          |node:http :refer $ createServer
+          |node:fs :refer $ readFile
+          ws-edn.server :refer $ wss-serve! wss-send! wss-each!
+          app.twig.container :refer $ twig-container
+          app.util.env :refer $ check-version!
+          app.config :as config
+          cumulo-util.file :refer $ write-mildly!
+          app.util.env :refer $ get-cli-configs!
+          |nanoid :refer $ nanoid
+          app.updater.analyze :refer $ parse-all-deps
+          js-ffi.node :as node
+          js-ffi.shared :as shared
+          app.storage :as storage
+          app.updater.watcher :as watcher
+          app.updater.writer :as writer
     'app.source $ %{} 'FileEntry
       :defs $ {}
-        'CliProjectWire $ %{} 'CodeEntry (:doc |)
+        'CliProjectWire $ %{} 'CodeEntry
           :code $ quote $ defstruct CliProjectWire (:package String)
             :namespace-views $ Map String String
             :configs $ Map app.schema/WireValue app.schema/WireValue
@@ -7022,14 +6602,12 @@
             :source-revision String
             :source-templates $ Map Tag String
             :source-manifest-revision String
-          :examples $ []
           :schema $ quote StructDef
-        'ImportedFile $ %{} 'CodeEntry (:doc |)
+        'ImportedFile $ %{} 'CodeEntry
           :code $ quote $ def ImportedFile
             defstruct :ImportedFile (:file app.schema/FileEntry) (:source-view String)
-          :examples $ []
           :schema $ quote StructDef
-        'SourceProject $ %{} 'CodeEntry (:doc |)
+        'SourceProject $ %{} 'CodeEntry
           :code $ quote $ defstruct SourceProject (:package String)
             :files $ Map String app.schema/FileEntry
             :configs $ Map app.schema/WireValue app.schema/WireValue
@@ -7038,24 +6616,20 @@
             :source-revision String
             :source-templates $ Map Tag String
             :source-manifest-revision String
-          :examples $ []
           :schema $ quote StructDef
-        'SourceSave $ %{} 'CodeEntry (:doc |)
+        'SourceSave $ %{} 'CodeEntry
           :code $ quote $ defenum SourceSave (:saved String) (:unchanged String)
-          :examples $ []
           :schema $ quote EnumDef
-        'SourceSaveWire $ %{} 'CodeEntry (:doc |)
+        'SourceSaveWire $ %{} 'CodeEntry
           :code $ quote $ defstruct SourceSaveWire (:changed Bool) (:source-revision String)
-          :examples $ []
           :schema $ quote StructDef
-        'cirru-leaf=? $ %{} 'CodeEntry (:doc |)
+        'cirru-leaf=? $ %{} 'CodeEntry
           :code $ quote $ defn cirru-leaf=? (node expected)
             match node
               (String s) (= s expected)
               _ false
-          :examples $ []
           :schema $ quote $ Fn CirruNode String (-> Bool)
-        'cirru-struct-fields $ %{} 'CodeEntry (:doc |)
+        'cirru-struct-fields $ %{} 'CodeEntry
           :code $ quote $ defn cirru-struct-fields (expr expected-tag)
             let
                 head $ .unwrap-or (get expr 0) (assert-type | CirruNode)
@@ -7080,10 +6654,9 @@
                           _ acc
                         , acc
                     _ acc
-          :examples $ []
           :schema $ quote $ Fn (List CirruNode) String
             -> $ Map String CirruNode
-        'cirru-struct-set-field $ %{} 'CodeEntry (:doc |)
+        'cirru-struct-set-field $ %{} 'CodeEntry
           :code $ quote $ defn cirru-struct-set-field (expr field-key new-val)
             let
                 head $ take expr 2
@@ -7117,10 +6690,9 @@
                 assert-type
                   [] (assert-type field-key CirruNode) new-val
                   , CirruNode
-          :examples $ []
           :schema $ quote $ Fn (List CirruNode) String CirruNode
             -> $ List CirruNode
-        'cirru-unquote-code $ %{} 'CodeEntry (:doc |)
+        'cirru-unquote-code $ %{} 'CodeEntry
           :code $ quote $ defn cirru-unquote-code (node)
             match node
               (List xs)
@@ -7133,20 +6705,17 @@
                   .unwrap $ get xs 1
                   raise |Expected-quote-expression
               _ $ raise |Expected-quote-expression
-          :examples $ []
           :schema $ quote $ Fn CirruNode (-> schema/CirruSyntax)
-        'cirru-unquote-string $ %{} 'CodeEntry (:doc |)
+        'cirru-unquote-string $ %{} 'CodeEntry
           :code $ quote $ defn cirru-unquote-string (node)
             match node
               (String s)
                 if (.starts-with? s ||) (.slice s 1) s
               _ $ raise |Expected-Cirru-string-leaf
-          :examples $ []
           :schema $ quote $ Fn CirruNode (-> String)
-        'editor-archive-state $ %{} 'CodeEntry (:doc |)
+        'editor-archive-state $ %{} 'CodeEntry
           :code $ quote $ defn editor-archive-state (db)
             select-keys db $ [] :package :files :saved-files :configs :saved-configs :entries :saved-entries :users :source-revision :source-manifest-revision
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |retain-baselines-without-runtime-state)
@@ -7167,17 +6736,16 @@
               assert= false $ contains? archive :sessions
               assert= false $ contains? archive :usages-dict
             :tags $ #{} :unit
-        'entry-fields $ %{} 'CodeEntry (:doc |)
+        'entry-fields $ %{} 'CodeEntry
           :code $ quote $ defn entry-fields (raw expected-name)
             match (try-struct->map raw)
               (:some fields)
                 decode-map-as fields $ Map app.schema/WireValue app.schema/WireValue
               (:none) (raise |Expected-CLI-entry-struct)
-          :examples $ []
           :schema $ quote $ Fn Input Tag
             -> $ Map schema/WireValue schema/WireValue
             :generics Input
-        'export-cli-file $ %{} 'CodeEntry (:doc |)
+        'export-cli-file $ %{} 'CodeEntry
           :code $ quote $ defn export-cli-file (file templates)
             let
                 view $ .unwrap-or (:source-view file)
@@ -7212,14 +6780,12 @@
                       with-defs $ cirru-struct-set-field with-ns |:defs defs-node
                     format-cirru $ [] $ assert-type with-defs CirruNode
                 _ $ raise |Expected-official-namespace-view
-          :examples $ []
           :schema $ quote $ Fn schema/FileEntry (Map Tag String) (-> String)
-        'export-entry $ %{} 'CodeEntry (:doc |)
+        'export-entry $ %{} 'CodeEntry
           :code $ quote $ defn export-entry (entry template-view expected-name)
             format-cirru $ [] $ export-entry-cirru entry template-view (to-string expected-name)
-          :examples $ []
           :schema $ quote $ Fn schema/CodeEntry String Tag (-> String)
-        'export-entry-cirru $ %{} 'CodeEntry (:doc |)
+        'export-entry-cirru $ %{} 'CodeEntry
           :code $ quote $ defn export-entry-cirru (entry template-view expected-name)
             let
                 view $ .unwrap-or (:source-entry entry) template-view
@@ -7240,7 +6806,6 @@
                       with-doc $ cirru-struct-set-field with-code |:doc doc-node
                     assert-type with-doc CirruNode
                 _ $ raise |Expected-official-entry-view
-          :examples $ []
           :schema $ quote $ Fn schema/CodeEntry String String (-> CirruNode)
         'import-cli-file $ %{} 'CodeEntry
           :doc "|Read an official CLI namespace view into editor nodes while retaining its complete opaque source view. Only the syntax tree is projected; source metadata remains owned by the CLI."
@@ -7280,7 +6845,6 @@
                       file $ schema/FileEntry :ns ns-entry :defs defs :source-view $ Some view
                     ImportedFile :file file :source-view view
                 _ $ raise |Expected-FileEntry-expression
-          :examples $ []
           :schema $ quote $ Fn String String Number (-> ImportedFile)
           :tests $ [] $ %{} 'TestEntry (:name |official-view-to-editor-nodes)
             :code $ quote $ let
@@ -7327,9 +6891,8 @@
                         fn-type $ Fn String String $ -> (MapEntryDecision String schema/FileEntry)
                         MapEntryDecision :keep name $ :file $ import-cli-file entry author timestamp
                   SourceProject :package (:package wire) :files files :configs (:configs wire) :entries (:entries wire) :source-config (:source-config wire) :source-revision (:source-revision wire) :source-templates (:source-templates wire) :source-manifest-revision $ :source-manifest-revision wire
-          :examples $ []
           :schema $ quote $ Fn String String Number (-> SourceProject)
-        'import-entry $ %{} 'CodeEntry (:doc |)
+        'import-entry $ %{} 'CodeEntry
           :code $ quote $ defn import-entry (raw expected-name author timestamp)
             let
                 fields $ entry-fields raw expected-name
@@ -7343,9 +6906,8 @@
                 code $ cirru->tree syntax author timestamp
                 source-entry $ Some $ format-cirru-edn raw
               schema/CodeEntry :doc doc :code code :examples examples :source-entry source-entry
-          :examples $ []
           :schema $ quote $ Fn Input Tag String Number (-> schema/CodeEntry) (:generics Input) (:features :io) (:open :decode)
-        'import-entry-cirru $ %{} 'CodeEntry (:doc |)
+        'import-entry-cirru $ %{} 'CodeEntry
           :code $ quote $ defn import-entry-cirru (node expected-name author timestamp)
             match node
               (List expr)
@@ -7370,9 +6932,8 @@
                     source-entry $ Some $ format-cirru ([] node)
                   schema/CodeEntry :doc doc :code code :examples examples :source-entry source-entry
               _ $ raise |Expected-CLI-entry-list
-          :examples $ []
           :schema $ quote $ Fn CirruNode String String Number (-> schema/CodeEntry)
-        'plan-namespace-changes $ %{} 'CodeEntry (:doc |)
+        'plan-namespace-changes $ %{} 'CodeEntry
           :code $ quote $ defn plan-namespace-changes (files saved-files selected templates)
             filter-map-kv (merge saved-files files)
               fn (namespace _file)
@@ -7391,17 +6952,15 @@
                       (:none) (MapEntryDecision :keep namespace None)
                       (:some file)
                         MapEntryDecision :keep namespace $ Some $ export-cli-file file templates
-          :examples $ []
           :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Option String) (Map Tag String)
             -> $ Map String $ Option String
-        'read-source-save $ %{} 'CodeEntry (:doc |)
+        'read-source-save $ %{} 'CodeEntry
           :code $ quote $ defn read-source-save (wire)
             if (:changed wire)
               SourceSave :saved $ :source-revision wire
               SourceSave :unchanged $ :source-revision wire
-          :examples $ []
           :schema $ quote $ Fn SourceSaveWire (-> SourceSave)
-        'restore-editor-state $ %{} 'CodeEntry (:doc |)
+        'restore-editor-state $ %{} 'CodeEntry
           :code $ quote $ defn restore-editor-state (project archive)
             let
                 read-files $ fn (raw-files)
@@ -7476,7 +7035,6 @@
                                 decode-map-as se $ Map String $ Map Tag app.schema/WireValue
                               (:none) (:entries project)
                           -> base (assoc :files files) (assoc :users users) (assoc :entries entries) (assoc :package package) (assoc :configs configs) (assoc :saved-files saved-files) (assoc :saved-configs saved-configs) (assoc :saved-entries saved-entries)
-          :examples $ []
           :schema $ quote $ Fn SourceProject (Option schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry
@@ -7532,13 +7090,12 @@
                   , :saved-files
               assert= true manifest-rejected?
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.source
-          :require (app.schema :as schema)
-            app.util :refer $ cirru->tree
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.source $ :require (app.schema :as schema)
+          app.util :refer $ cirru->tree
     'app.storage $ %{} 'FileEntry
       :defs $ {}
-        'load-project-state! $ %{} 'CodeEntry (:doc |)
+        'load-project-state! $ %{} 'CodeEntry
           :code $ quote $ defn load-project-state! (snapshot)
             let
                 project $ read-source-project! snapshot
@@ -7555,18 +7112,16 @@
                       (:err err)
                         raise $ str "|Failed to parse editor archive: " err
               recover-project-state project archive
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io :js-ffi
-        'read-source-project! $ %{} 'CodeEntry (:doc |)
+        'read-source-project! $ %{} 'CodeEntry
           :code $ quote $ defn read-source-project! (snapshot)
             let
                 read-fn $ js-cast readSnapshotEdn $ Fn String (-> String)
               source/import-cli-project (read-fn snapshot) |source 0
-          :examples $ []
           :schema $ quote $ Fn String (-> source/SourceProject) (:features :io :js-ffi)
-        'recover-project-state $ %{} 'CodeEntry (:doc |)
+        'recover-project-state $ %{} 'CodeEntry
           :code $ quote $ defn recover-project-state (project archive)
             match archive
               (:none) (source/restore-editor-state project None)
@@ -7601,7 +7156,6 @@
                         match (watcher/try-file-change archived project |recovery |recovery 0)
                           (:ok merged) merged
                           (:err _error) (assoc archived :recovery-mode true)
-          :examples $ []
           :schema $ quote $ Fn source/SourceProject (Option app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |rebase-preserves-pending-and-rejects-conflicts)
@@ -7652,7 +7206,7 @@
                   , false
                 fn (_error) true
             :tags $ #{} :unit
-        'save-editor-state! $ %{} 'CodeEntry (:doc |)
+        'save-editor-state! $ %{} 'CodeEntry
           :code $ quote $ defn save-editor-state! (snapshot db)
             when
               not= (get db :recovery-mode) (Some true)
@@ -7660,9 +7214,8 @@
                   write-archive! $ js-cast writeEditorArchive $ Fn String String (-> Unit)
                 write-archive! snapshot $ format-cirru-edn $ source/editor-archive-state db
             , &unit
-          :examples $ []
           :schema $ quote $ Fn String (Map app.schema/WireValue app.schema/WireValue) (-> Unit) (:features :js-ffi)
-        'save-project! $ %{} 'CodeEntry (:doc |)
+        'save-project! $ %{} 'CodeEntry
           :code $ quote $ defn save-project! (snapshot db selected)
             when
               = (get db :recovery-mode) (Some true)
@@ -7694,7 +7247,6 @@
                 (:ok wire) (source/read-source-save wire)
                 (:err err)
                   raise $ str "|Failed to parse save receipt: " err
-          :examples $ []
           :schema $ quote $ Fn String (Map app.schema/WireValue app.schema/WireValue) (Option String) (-> source/SourceSave) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |recovery-view-blocks-save)
             :code $ quote $ assert= true
@@ -7707,12 +7259,11 @@
                 fn (error)
                   includes? (str error) "|Recovery view cannot save to the changed project."
             :tags $ #{} :unit
-        'save-source-files! $ %{} 'CodeEntry (:doc |)
+        'save-source-files! $ %{} 'CodeEntry
           :code $ quote $ defn save-source-files! (snapshot revision files saved-files selected templates)
             write-namespace-changes! snapshot revision $ source/plan-namespace-changes files saved-files selected templates
-          :examples $ []
           :schema $ quote $ Fn String String (Map String app.schema/FileEntry) (Map String app.schema/FileEntry) (Option String) (Map Tag String) (-> source/SourceSave) (:features :js-ffi)
-        'write-namespace-changes! $ %{} 'CodeEntry (:doc |)
+        'write-namespace-changes! $ %{} 'CodeEntry
           :code $ quote $ defn write-namespace-changes! (snapshot revision changes)
             let
                 write-fn $ js-cast writeSnapshotChangesEdn $ Fn String String String (-> String)
@@ -7721,21 +7272,19 @@
                 (:ok wire) (source/read-source-save wire)
                 (:err err)
                   raise $ str "|Failed to parse namespace save receipt: " err
-          :examples $ []
           :schema $ quote $ Fn String String
             Map String $ Option String
             -> source/SourceSave
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.storage
-          :require (app.source :as source)
-            |../snapshot-cli.mjs :refer $ readSnapshotEdn writeSnapshotChangesEdn writeProjectChangesEdn readEditorArchive writeEditorArchive
-            app.updater.watcher :as watcher
-            app.util :as app-util
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.storage $ :require (app.source :as source)
+          |../snapshot-cli.mjs :refer $ readSnapshotEdn writeSnapshotChangesEdn writeProjectChangesEdn readEditorArchive writeEditorArchive
+          app.updater.watcher :as watcher
+          app.util :as app-util
+          app.schema :as app-schema
     'app.style $ %{} 'FileEntry
       :defs $ {}
-        'button $ %{} 'CodeEntry (:doc |)
+        'button $ %{} 'CodeEntry
           :code $ quote $ defstyle button
             {}
               |& $ {}
@@ -7754,9 +7303,8 @@
                 :cursor :pointer
                 :transition-duration |200ms
               |&:hover $ {} $ :color (hsl 0 0 100 0.6)
-          :examples $ []
           :schema $ quote String
-        'input $ %{} 'CodeEntry (:doc |)
+        'input $ %{} 'CodeEntry
           :code $ quote $ defstyle input
             {} $ |& $ merge ui/input
               {}
@@ -7764,39 +7312,33 @@
                 :color $ hsl 0 0 100
                 :font-family |Menlo,monospace
                 :border |none
-          :examples $ []
           :schema $ quote String
-        'inspector $ %{} 'CodeEntry (:doc |)
+        'inspector $ %{} 'CodeEntry
           :code $ quote $ def inspector
             {} (:opacity 0.9)
               :background-color $ hsl 0 0 90
               :color :black
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'title $ %{} 'CodeEntry (:doc |)
+        'title $ %{} 'CodeEntry
           :code $ quote $ defstyle title
             {} $ |& $ {} (:font-family ui/font-fancy) (:font-size 18) (:font-weight 100)
               :color $ hsl 0 0 80
-          :examples $ []
           :schema $ quote String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.style
-          :require (respo-ui.core :as ui)
-            respo.util.format :refer $ hsl
-            respo.css :refer $ defstyle
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.style $ :require (respo-ui.core :as ui)
+          respo.util.format :refer $ hsl
+          respo.css :refer $ defstyle
     'app.theme $ %{} 'FileEntry
       :defs $ {}
-        'base-style-expr $ %{} 'CodeEntry (:doc |)
+        'base-style-expr $ %{} 'CodeEntry
           :code $ quote $ defn base-style-expr (theme)
             match theme (:star-trail star-trail/css-expr) (:curves curves/css-expr) (:beginner beginner/css-expr) (_ |css-expr-unknown)
-          :examples $ []
           :schema $ quote $ Fn Tag (-> String)
-        'base-style-leaf $ %{} 'CodeEntry (:doc |)
+        'base-style-leaf $ %{} 'CodeEntry
           :code $ quote $ defn base-style-leaf (theme)
             match theme (:star-trail star-trail/css-leaf) (:curves curves/css-leaf) (:beginner beginner/css-leaf) (_ |css-leaf-unknown)
-          :examples $ []
           :schema $ quote $ Fn Tag (-> String)
-        'decide-expr-theme $ %{} 'CodeEntry (:doc |)
+        'decide-expr-theme $ %{} 'CodeEntry
           :code $ quote $ defn decide-expr-theme
             expr has-others? focused? focus-in? tail? layout-mode length depth theme
             match theme
@@ -7804,66 +7346,55 @@
               :curves $ curves/decide-expr-style expr has-others? focused? focus-in? tail? layout-mode length depth
               :beginner $ beginner/decide-expr-style expr has-others? focused? focus-in? tail? layout-mode length depth
               _ $ {}
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruExprShape Bool Bool Bool Bool Tag Number Number Tag
             -> $ Map Tag respo.schema/CssValue
-        'decide-leaf-theme $ %{} 'CodeEntry (:doc |)
+        'decide-leaf-theme $ %{} 'CodeEntry
           :code $ quote $ defn decide-leaf-theme (text focused? first? by-other? theme)
             match theme
               :star-trail $ star-trail/decide-leaf-style text focused? first? by-other?
               :curves $ curves/decide-leaf-style text focused? first? by-other?
               :beginner $ beginner/decide-leaf-style text focused? first? by-other?
               _ $ {}
-          :examples $ []
           :schema $ quote $ Fn String Bool Bool Bool Tag
             -> $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.theme
-          :require (app.theme.star-trail :as star-trail) (app.theme.curves :as curves) (app.theme.beginner :as beginner)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.theme $ :require (app.theme.star-trail :as star-trail) (app.theme.curves :as curves) (app.theme.beginner :as beginner)
     'app.theme.beginner $ %{} 'FileEntry
       :defs $ {}
-        'css-expr $ %{} 'CodeEntry (:doc |)
+        'css-expr $ %{} 'CodeEntry
           :code $ quote $ def css-expr star-trail/css-expr
-          :examples $ []
           :schema $ quote String
-        'css-leaf $ %{} 'CodeEntry (:doc |)
+        'css-leaf $ %{} 'CodeEntry
           :code $ quote $ def css-leaf star-trail/css-leaf
-          :examples $ []
           :schema $ quote String
-        'decide-expr-style $ %{} 'CodeEntry (:doc |)
+        'decide-expr-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-expr-style (expr has-others? focused? focus-in? tail? layout-mode length depth)
             merge
               star-trail/decide-expr-style expr has-others? focused? focus-in? tail? layout-mode length depth
               , style-expr-beginner
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruExprShape Bool Bool Bool Bool Tag Number Number
             -> $ Map Tag respo.schema/CssValue
-        'decide-leaf-style $ %{} 'CodeEntry (:doc |)
+        'decide-leaf-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-leaf-style (text focused? first? by-other?)
             merge $ star-trail/decide-leaf-style text focused? first? by-other?
-          :examples $ []
           :schema $ quote $ Fn String Bool Bool Bool
             -> $ Map Tag respo.schema/CssValue
-        'style-expr-beginner $ %{} 'CodeEntry (:doc |)
+        'style-expr-beginner $ %{} 'CodeEntry
           :code $ quote $ def style-expr-beginner
             {} $ :outline $ str "|1px solid " (hsl 200 80 70 0.2)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.theme.beginner
-          :require (app.theme.star-trail :as star-trail)
-            respo.util.format :refer $ hsl
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.theme.beginner $ :require (app.theme.star-trail :as star-trail)
+          respo.util.format :refer $ hsl
     'app.theme.curves $ %{} 'FileEntry
       :defs $ {}
-        'css-expr $ %{} 'CodeEntry (:doc |)
+        'css-expr $ %{} 'CodeEntry
           :code $ quote $ def css-expr star-trail/css-expr
-          :examples $ []
           :schema $ quote String
-        'css-leaf $ %{} 'CodeEntry (:doc |)
+        'css-leaf $ %{} 'CodeEntry
           :code $ quote $ def css-leaf star-trail/css-leaf
-          :examples $ []
           :schema $ quote String
-        'decide-expr-style $ %{} 'CodeEntry (:doc |)
+        'decide-expr-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-expr-style (expr has-others? focused? focus-in? tail? layout-mode length depth)
             let
                 base $ assert-type
@@ -7874,49 +7405,41 @@
               if focused?
                 assoc base :border-color $ hsl 0 0 100 0.8
                 , base
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruExprShape Bool Bool Bool Bool Tag Number Number
             -> $ Map Tag respo.schema/CssValue
-        'decide-leaf-style $ %{} 'CodeEntry (:doc |)
+        'decide-leaf-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-leaf-style (text focused? first? by-other?)
             merge (star-trail/decide-leaf-style text focused? first? by-other?) ({})
-          :examples $ []
           :schema $ quote $ Fn String Bool Bool Bool
             -> $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.theme.curves
-          :require (app.theme.star-trail :as star-trail)
-            respo.util.format :refer $ hsl
-            respo.css :refer $ defstyle
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.theme.curves $ :require (app.theme.star-trail :as star-trail)
+          respo.util.format :refer $ hsl
+          respo.css :refer $ defstyle
     'app.theme.star-trail $ %{} 'FileEntry
       :defs $ {}
-        'RegexHost $ %{} 'CodeEntry (:doc |)
+        'RegexHost $ %{} 'CodeEntry
           :code $ quote $ deftrait RegexHost
             .test $ Fn app.theme.star-trail/RegexHost String $ -> Bool
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
           :schema $ quote Trait
-        'base-style-expr $ %{} 'CodeEntry (:doc |)
+        'base-style-expr $ %{} 'CodeEntry
           :code $ quote $ defn base-style-expr () css-expr
-          :examples $ []
           :schema $ quote $ Fn (-> String)
-        'base-style-leaf $ %{} 'CodeEntry (:doc |)
+        'base-style-leaf $ %{} 'CodeEntry
           :code $ quote $ defn base-style-leaf () style-leaf
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Map Tag respo.schema/CssValue
-        'css-expr $ %{} 'CodeEntry (:doc |)
+        'css-expr $ %{} 'CodeEntry
           :code $ quote $ defstyle css-expr
             {} $ |$0 $ {} (:border-width "|0 0 0px 1px") (:border-style :solid) (:min-height 24) (:outline :none) (:padding-left 10) (:font-family |Menlo,monospace) (:font-size 13) (:margin-bottom 2) (:margin-right 1) (:margin-left 8) (:line-height |1em) (:border-radius |8px) (:transition-duration |200ms) (:transition-property |background,opacity,border-color)
               :border-color $ hsl 200 100 76 0.5
-          :examples $ []
           :schema $ quote String
-        'css-leaf $ %{} 'CodeEntry (:doc |)
+        'css-leaf $ %{} 'CodeEntry
           :code $ quote $ defstyle css-leaf
             {} $ |$0 style-leaf
-          :examples $ []
           :schema $ quote String
-        'decide-expr-style $ %{} 'CodeEntry (:doc |)
+        'decide-expr-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-expr-style (expr has-others? focused? focus-in? tail? layout-mode length depth)
             -> ({})
               merge-style-if has-others? $ {} $ :border-color (hsl 0 0 100 0.6)
@@ -7926,10 +7449,9 @@
                 and (> length 0) (not tail?) (not= layout-mode :block)
                 , style-expr-simple
               merge-style-if tail? style-expr-tail
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruExprShape Bool Bool Bool Bool Tag Number Number
             -> $ Map Tag respo.schema/CssValue
-        'decide-leaf-style $ %{} 'CodeEntry (:doc |)
+        'decide-leaf-style $ %{} 'CodeEntry
           :code $ quote $ defn decide-leaf-style (text focused? first? by-other?)
             let
                 has-blank? $ or (= text |) (&str:includes? text "| ")
@@ -7955,84 +7477,70 @@
                 merge-style-if (number-prefix? text) style-number
                 merge-style-if has-blank? style-space
                 merge-style-if (or focused? by-other?) style-highlight
-          :examples $ []
           :schema $ quote $ Fn String Bool Bool Bool
             -> $ Map Tag respo.schema/CssValue
-        'leaf-font-family $ %{} 'CodeEntry (:doc |)
+        'leaf-font-family $ %{} 'CodeEntry
           :code $ quote $ def leaf-font-family ui/font-code
-          :examples $ []
           :schema $ quote String
-        'leaf-font-size $ %{} 'CodeEntry (:doc |)
+        'leaf-font-size $ %{} 'CodeEntry
           :code $ quote $ def leaf-font-size 14
-          :examples $ []
           :schema $ quote Number
-        'merge-style-if $ %{} 'CodeEntry (:doc |)
+        'merge-style-if $ %{} 'CodeEntry
           :code $ quote $ defn merge-style-if (base condition extra)
             if condition (merge base extra) base
-          :examples $ []
           :schema $ quote $ Fn (Map Tag respo.schema/CssValue) Bool (Map Tag respo.schema/CssValue)
             -> $ Map Tag respo.schema/CssValue
-        'number-prefix? $ %{} 'CodeEntry (:doc |)
+        'number-prefix? $ %{} 'CodeEntry
           :code $ quote $ defn number-prefix? (text)
             let
                 pattern $ js-cast (calcit.js/new js/RegExp |^-?\d) 'app.theme.star-trail/RegexHost
               .test pattern text
-          :examples $ []
           :schema $ quote $ Fn String (-> Bool) (:features :js-ffi)
-        'style-big $ %{} 'CodeEntry (:doc |)
+        'style-big $ %{} 'CodeEntry
           :code $ quote $ def style-big
             {} $ :border-right $ str "|16px solid " (hsl 0 0 30)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-expr-simple $ %{} 'CodeEntry (:doc |)
+        'style-expr-simple $ %{} 'CodeEntry
           :code $ quote $ def style-expr-simple
             {} (:display :inline-block) (:border-width "|0 0 1px 0") (:min-width 32) (:padding-left 11) (:padding-right 11) (:padding-bottom -1) (:vertical-align :top)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-expr-tail $ %{} 'CodeEntry (:doc |)
+        'style-expr-tail $ %{} 'CodeEntry
           :code $ quote $ def style-expr-tail
             {} (:display :inline-block) (:vertical-align :top) (:padding-left 10)
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-highlight $ %{} 'CodeEntry (:doc |)
+        'style-highlight $ %{} 'CodeEntry
           :code $ quote $ def style-highlight
             {} $ :background-color $ hsl 0 0 100 0.2
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-leaf $ %{} 'CodeEntry (:doc |)
+        'style-leaf $ %{} 'CodeEntry
           :code $ quote $ def style-leaf
             {} (:line-height |24px) (:height 24) (:margin "|1px 1px") (:padding "|0px 4px") (:background-color :transparent) (:min-width 8) (:font-family leaf-font-family) (:font-size leaf-font-size) (:vertical-align :baseline) (:text-align :left) (:border-width "|1px 1px 1px 1px") (:resize :none) (:white-space :nowrap) (:outline :none) (:border :none) (:border-radius |6px) (:transition-duration |100ms) (:transition-property |background,opacity,border-color)
               :color $ hsl 200 14 60
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-number $ %{} 'CodeEntry (:doc |)
+        'style-number $ %{} 'CodeEntry
           :code $ quote $ def style-number
             {} $ :color $ hsl 0 70 40
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-partial $ %{} 'CodeEntry (:doc |)
+        'style-partial $ %{} 'CodeEntry
           :code $ quote $ def style-partial
             {}
               :border-right $ str "|8px solid " $ hsl 0 0 30
               :padding-right 0
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-        'style-space $ %{} 'CodeEntry (:doc |)
+        'style-space $ %{} 'CodeEntry
           :code $ quote $ def style-space
             {} $ :background-color $ hsl 0 0 100 0.12
-          :examples $ []
           :schema $ quote $ Map Tag respo.schema/CssValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.theme.star-trail
-          :require
-            respo.util.format :refer $ hsl
-            respo-ui.core :as ui
-            app.polyfill :refer $ text-width*
-            app.style :as style
-            respo.css :refer $ defstyle
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.theme.star-trail $ :require
+          respo.util.format :refer $ hsl
+          respo-ui.core :as ui
+          app.polyfill :refer $ text-width*
+          app.style :as style
+          respo.css :refer $ defstyle
     'app.twig.container $ %{} 'FileEntry
       :defs $ {} $ 'twig-container
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn twig-container (db session)
             let
                 user-id $ app.schema/read-optional-text $ get session :user-id
@@ -8126,7 +7634,6 @@
                       , :logged-in? false
                     , :stats $ assoc (app.util/empty-wire-map) :members-count 0
                   , :recovery-mode $ = (get db :recovery-mode) (Some true)
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |guest-watching-missing-peer-and-public-frame)
@@ -8176,28 +7683,26 @@
               assert= true $ .some? $ app.comp.watching/read-watching-frame public
               assert= None $ app.comp.watching/read-watching-frame None
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.container
-          :require
-            app.twig.user :refer $ twig-user
-            app.twig.page-files :refer $ twig-page-files
-            app.twig.page-editor :refer $ twig-page-editor
-            app.twig.page-members :refer $ twig-page-members
-            app.twig.search :refer $ twig-search
-            app.twig.watching :refer $ twig-watching
-            app.updater.analyze :refer $ parse-all-deps
-            app.util :as app-util
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.container $ :require
+          app.twig.user :refer $ twig-user
+          app.twig.page-files :refer $ twig-page-files
+          app.twig.page-editor :refer $ twig-page-editor
+          app.twig.page-members :refer $ twig-page-members
+          app.twig.search :refer $ twig-search
+          app.twig.watching :refer $ twig-watching
+          app.updater.analyze :refer $ parse-all-deps
+          app.util :as app-util
+          app.schema :as app-schema
     'app.twig.member $ %{} 'FileEntry
       :defs $ {}
-        'read-router-tag $ %{} 'CodeEntry (:doc |)
+        'read-router-tag $ %{} 'CodeEntry
           :code $ quote $ defn read-router-tag (router)
             if (enum? router)
               decode-map-as (&enum:nth router 0) Tag
               raise |Expected-session-router
-          :examples $ []
           :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :decode)
-        'twig-member $ %{} 'CodeEntry (:doc |)
+        'twig-member $ %{} 'CodeEntry
           :code $ quote $ defn twig-member (session user)
             let
                 router $ .unwrap-or (get session :router) (app.schema/RouterView :files)
@@ -8209,7 +7714,6 @@
               match (get session :nickname)
                 (:none) (assoc member :nickname None)
                 (:some value) (assoc member :nickname value)
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry
@@ -8231,22 +7735,19 @@
               assert= (Some bookmark)
                 .unwrap $ get member :bookmark
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.member
-          :require (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.member $ :require (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.page-editor $ %{} 'FileEntry
       :defs $ {}
-        'CollaboratorField $ %{} 'CodeEntry (:doc |)
+        'CollaboratorField $ %{} 'CodeEntry
           :code $ quote $ defunion CollaboratorField String (List String)
-          :examples $ []
           :schema $ quote UnionDef
-        'NamespaceChoicesField $ %{} 'CodeEntry (:doc |)
+        'NamespaceChoicesField $ %{} 'CodeEntry
           :code $ quote $ defunion NamespaceChoicesField
             Map String $ List String
             Set String
-          :examples $ []
           :schema $ quote UnionDef
-        'bookmark-entry $ %{} 'CodeEntry (:doc |)
+        'bookmark-entry $ %{} 'CodeEntry
           :code $ quote $ defn bookmark-entry (files bookmark)
             match
               get files $ app.bookmark/get-namespace bookmark
@@ -8257,10 +7758,9 @@
                     Some $ :ns file
                   (:def _namespace name _focus)
                     get (:defs file) name
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) app.bookmark/%bookmark
             -> $ Option app.schema/CodeEntry
-        'collaborators $ %{} 'CodeEntry (:doc |)
+        'collaborators $ %{} 'CodeEntry
           :code $ quote $ defn collaborators (sessions users bookmark session-id)
             filter-map-kv sessions $ fn (sid session)
               fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
@@ -8286,13 +7786,12 @@
                           MapEntryDecision :drop
                       (:none) (MapEntryDecision :drop)
                   _ $ MapEntryDecision :drop
-          :examples $ []
           :schema $ quote $ Fn
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map String $ Map app.schema/WireValue app.schema/WireValue
             , app.bookmark/%bookmark String
               -> $ Map String $ Map Tag CollaboratorField
-        'import-rule-entry $ %{} 'CodeEntry (:doc |)
+        'import-rule-entry $ %{} 'CodeEntry
           :code $ quote $ defn import-rule-entry (rule)
             match rule
               (List fields)
@@ -8313,10 +7812,9 @@
                             not= text |[]
                   [] source names
               (String _text) (raise |Expected-import-rule-list)
-          :examples $ []
           :schema $ quote $ Fn app.schema/CirruSyntax
             -> $ Tuple String $ List String
-        'namespace-locals $ %{} 'CodeEntry (:doc |)
+        'namespace-locals $ %{} 'CodeEntry
           :code $ quote $ defn namespace-locals (files bookmark)
             match bookmark
               (:ns namespace _focus)
@@ -8325,10 +7823,9 @@
                     Some $ keys $ :defs file
                   (:none) None
               (:def _namespace _name _focus) None
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) app.bookmark/%bookmark
             -> $ Option $ Set String
-        'peek-entry $ %{} 'CodeEntry (:doc |)
+        'peek-entry $ %{} 'CodeEntry
           :code $ quote $ defn peek-entry (files writer)
             match (get writer :peek-def)
               (:none) None
@@ -8348,10 +7845,9 @@
                         (:none) None
                         (:some file)
                           get (:defs file) name
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map app.schema/WireValue app.schema/WireValue)
             -> $ Option app.schema/CodeEntry
-        'pick-from-ns $ %{} 'CodeEntry (:doc |)
+        'pick-from-ns $ %{} 'CodeEntry
           :code $ quote $ defn pick-from-ns (ns-info)
             let
                 code $ app.schema/read-node $ :code (:ns ns-info)
@@ -8373,7 +7869,6 @@
                     let[] (source names) (import-rule-entry rule) (assoc acc source names)
               {} (:imported imported)
                 :defined $ keys $ :defs ns-info
-          :examples $ []
           :schema $ quote $ Fn app.schema/FileEntry
             -> $ Map Tag NamespaceChoicesField
           :tests $ []
@@ -8421,7 +7916,7 @@
                   Some $ {} $ |lib.core ([] |second/)
                   get (pick-from-ns file) :imported
               :tags $ #{} :unit
-        'twig-page-editor $ %{} 'CodeEntry (:doc |)
+        'twig-page-editor $ %{} 'CodeEntry
           :code $ quote $ defn twig-page-editor (files old-files sessions users writer session-id usages-dict)
             match
               app.util/to-bookmark $ Some writer
@@ -8478,7 +7973,6 @@
                     match usages
                       (:none) (assoc response :usages None)
                       (:some value) (assoc response :usages value)
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map String app.schema/FileEntry)
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map String $ Map app.schema/WireValue app.schema/WireValue
@@ -8560,7 +8054,7 @@
                 app.comp.page-editor/read-preview-locals $ #{} |run
               assert= true $ .unwrap $ get watching :working?
             :tags $ #{} :unit
-        'watchers $ %{} 'CodeEntry (:doc |)
+        'watchers $ %{} 'CodeEntry
           :code $ quote $ defn watchers (sessions users session-id)
             filter-map-kv sessions $ fn (sid session)
               fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
@@ -8574,45 +8068,38 @@
                     MapEntryDecision :keep sid $ app.twig.user/session-user users session
                     MapEntryDecision :drop
                 _ $ MapEntryDecision :drop
-          :examples $ []
           :schema $ quote $ Fn
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map String $ Map app.schema/WireValue app.schema/WireValue
             , String
               -> $ Map String $ Map app.schema/WireValue app.schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.page-editor
-          :require
-            app.util :refer $ same-buffer? tree->cirru
-            app.twig.user :refer $ twig-user
-            app.util.list :refer $ compare-entry
-            app.bookmark :as bookmark
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.page-editor $ :require
+          app.util :refer $ same-buffer? tree->cirru
+          app.twig.user :refer $ twig-user
+          app.util.list :refer $ compare-entry
+          app.bookmark :as bookmark
+          app.schema :as app-schema
     'app.twig.page-files $ %{} 'FileEntry
       :defs $ {}
-        'ChangedFileField $ %{} 'CodeEntry (:doc |)
+        'ChangedFileField $ %{} 'CodeEntry
           :code $ quote $ defunion ChangedFileField Tag (Map String Tag)
-          :examples $ []
           :schema $ quote UnionDef
-        'FileDictKey $ %{} 'CodeEntry (:doc |)
+        'FileDictKey $ %{} 'CodeEntry
           :code $ quote $ defunion FileDictKey String Tag
-          :examples $ []
           :schema $ quote UnionDef
-        'FileDictValue $ %{} 'CodeEntry (:doc |)
+        'FileDictValue $ %{} 'CodeEntry
           :code $ quote $ defunion FileDictValue String app.bookmark/%bookmark (Map Tag app.twig.page-files/ChangedFileField)
-          :examples $ []
           :schema $ quote UnionDef
-        'FilePageField $ %{} 'CodeEntry (:doc |)
+        'FilePageField $ %{} 'CodeEntry
           :code $ quote $ defunion FilePageField (Map app.twig.page-files/FileDictKey app.twig.page-files/FileDictValue) (Option app.schema/FileEntry)
-          :examples $ []
           :schema $ quote UnionDef
-        'keys-set $ %{} 'CodeEntry (:doc |)
+        'keys-set $ %{} 'CodeEntry
           :code $ quote $ defn keys-set (x) (keys x)
-          :examples $ []
           :schema $ quote $ Fn (Map String V)
             -> $ Set String
             :generics V
-        'render-changed-files $ %{} 'CodeEntry (:doc |)
+        'render-changed-files $ %{} 'CodeEntry
           :code $ quote $ defn render-changed-files (files saved-files)
             filter-map-kv (merge files saved-files)
               fn (namespace _file)
@@ -8647,7 +8134,6 @@
                     and (= :same ns-change) (empty? def-changes)
                     MapEntryDecision :drop
                     MapEntryDecision :keep namespace $ {} (:ns ns-change) (:defs def-changes)
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map String app.schema/FileEntry)
             -> $ Map String $ Map Tag ChangedFileField
           :tests $ [] $ %{} 'TestEntry
@@ -8669,7 +8155,7 @@
                   {} $ |demo.main after
                   {} $ |demo.main before
             :tags $ #{} :unit
-        'session-highlights $ %{} 'CodeEntry (:doc |)
+        'session-highlights $ %{} 'CodeEntry
           :code $ quote $ defn session-highlights (sessions sid)
             filter-map-kv sessions $ fn (session-id raw-session)
               fn-type $ Fn String app.schema/WireValue $ -> (MapEntryDecision String app.bookmark/%bookmark)
@@ -8686,7 +8172,6 @@
                   match (nth stack pointer)
                     (:some bookmark) (MapEntryDecision :keep session-id bookmark)
                     (:none) (MapEntryDecision :drop)
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/WireValue) String
             -> $ Map String app.bookmark/%bookmark
           :tests $ [] $ %{} 'TestEntry (:name |other-session-selected-bookmarks)
@@ -8712,7 +8197,7 @@
                 {} $ |other def-bookmark
                 session-highlights wire |self
             :tags $ #{} :unit
-        'twig-page-files $ %{} 'CodeEntry (:doc |)
+        'twig-page-files $ %{} 'CodeEntry
           :code $ quote $ defn twig-page-files (files selected-ns saved-files draft-ns sessions sid source-templates)
             {}
               :ns-dict $ &map:fold-kv files ({})
@@ -8736,36 +8221,32 @@
                 (:none) None
               :highlights $ session-highlights sessions sid
               :source-templates source-templates
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Option String) (Map String app.schema/FileEntry) (Option String) (Map String app.schema/WireValue) String (Map Tag String)
             -> $ Map Tag FilePageField
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.page-files
-          :require
-            app.util.list :refer $ compare-entry
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.page-files $ :require
+          app.util.list :refer $ compare-entry
+          app.schema :as app-schema
     'app.twig.page-members $ %{} 'FileEntry
       :defs $ {} $ 'twig-page-members
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn twig-page-members (sessions users)
             filter-map-kv sessions $ fn (session-id session)
               fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
                 -> $ MapEntryDecision String $ Map app.schema/WireValue app.schema/WireValue
               MapEntryDecision :keep session-id $ twig-member session $ app.twig.user/lookup-session-user users session
-          :examples $ []
           :schema $ quote $ Fn
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map String $ Map app.schema/WireValue app.schema/WireValue
             -> $ Map String $ Map app.schema/WireValue app.schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.page-members
-          :require
-            app.twig.member :refer $ twig-member
-            app.util :as app-util
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.page-members $ :require
+          app.twig.member :refer $ twig-member
+          app.util :as app-util
+          app.schema :as app-schema
     'app.twig.search $ %{} 'FileEntry
       :defs $ {} $ 'twig-search
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn twig-search (files)
             mapcat (&map:to-list files)
               fn (entry)
@@ -8778,7 +8259,6 @@
                     fn (name)
                       fn-type $ Fn String $ -> app.bookmark/%bookmark
                       bookmark/%bookmark :def namespace name $ []
-          :examples $ []
           :schema $ quote $ Fn (Map String app.schema/FileEntry)
             -> $ List app.bookmark/%bookmark
           :tests $ [] $ %{} 'TestEntry
@@ -8796,43 +8276,38 @@
               assert= true $ includes? recovered $ bookmark/%bookmark :ns |demo ([])
               assert= true $ includes? recovered $ bookmark/%bookmark :def |demo |run ([])
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.search
-          :require (app.bookmark :as bookmark) (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.search $ :require (app.bookmark :as bookmark) (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.user $ %{} 'FileEntry
       :defs $ {}
-        'lookup-session-user $ %{} 'CodeEntry (:doc |)
+        'lookup-session-user $ %{} 'CodeEntry
           :code $ quote $ defn lookup-session-user (users session)
             match
               app.schema/read-optional-text $ get session :user-id
               (:none) ({})
               (:some id)
                 .unwrap-or (get users id) ({})
-          :examples $ []
           :schema $ quote $ Fn
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map app.schema/WireValue app.schema/WireValue
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'session-user $ %{} 'CodeEntry (:doc |)
+        'session-user $ %{} 'CodeEntry
           :code $ quote $ defn session-user (users session)
             twig-user $ lookup-session-user users session
-          :examples $ []
           :schema $ quote $ Fn
             Map String $ Map app.schema/WireValue app.schema/WireValue
             Map app.schema/WireValue app.schema/WireValue
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'twig-user $ %{} 'CodeEntry (:doc |)
+        'twig-user $ %{} 'CodeEntry
           :code $ quote $ defn twig-user (user)
             -> user $ dissoc :password
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue)
             -> $ Map app.schema/WireValue app.schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.user
-          :require (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.user $ :require (app.util :as app-util) (app.schema :as app-schema)
     'app.twig.watching $ %{} 'FileEntry
       :defs $ {} $ 'twig-watching
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn twig-watching (session my-sid files users)
             let
                 bookmark $ to-bookmark $ get session :writer
@@ -8857,20 +8332,18 @@
                       app.bookmark/get-focus value
                     []
                 , :expr entry
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) String (Map String app.schema/FileEntry)
             Map String $ Map app.schema/WireValue app.schema/WireValue
             -> $ Map app.schema/WireValue app.schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.twig.watching
-          :require
-            app.util :refer $ to-bookmark
-            app.twig.user :refer $ twig-user
-            app.bookmark :refer $ Bookmark
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.twig.watching $ :require
+          app.util :refer $ to-bookmark
+          app.twig.user :refer $ twig-user
+          app.bookmark :refer $ Bookmark
+          app.schema :as app-schema
     'app.updater $ %{} 'FileEntry
       :defs $ {} $ 'updater
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn updater (db op sid op-id op-time)
             match op
               (:session/connect) (session/connect db sid op-id op-time)
@@ -8990,28 +8463,24 @@
               (:configs/update-entries op-data)
                 configs/update-entries db (configs/read-entry-update op-data) sid op-id op-time
               _ $ do (eprintln "|Unknown op:" op) db
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/DispatchOp String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
             :features :io :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater
-          :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.ir :as ir) (app.updater.writer :as writer) (app.updater.notify :as notify) (app.updater.analyze :as analyze) (app.updater.watcher :as watcher) (app.updater.configs :as configs) (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater $ :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.ir :as ir) (app.updater.writer :as writer) (app.updater.notify :as notify) (app.updater.analyze :as analyze) (app.updater.watcher :as watcher) (app.updater.configs :as configs) (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.analyze $ %{} 'FileEntry
       :defs $ {}
-        'DependencyGraph $ %{} 'CodeEntry (:doc |)
+        'DependencyGraph $ %{} 'CodeEntry
           :code $ quote $ defstruct DependencyGraph
             :dependencies $ Map app.schema/DependencyKey $ Set app.schema/DependencyKey
             :usages $ Map app.schema/DependencyKey $ Set app.schema/DependencyKey
-          :examples $ []
           :schema $ quote StructDef
-        'DependencyImport $ %{} 'CodeEntry (:doc |)
+        'DependencyImport $ %{} 'CodeEntry
           :code $ quote $ def DependencyImport
             defenum DependencyImport (:by-as String String)
               :by-refer String $ Set String
-          :examples $ []
           :schema $ quote EnumDef
-        'abstract-def $ %{} 'CodeEntry (:doc |)
+        'abstract-def $ %{} 'CodeEntry
           :code $ quote $ defn abstract-def (db op-data sid op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db sid)
@@ -9042,16 +8511,14 @@
                     decode-map-as
                       app.util/path-update-3 next :sessions sid :writer $ push-bookmark target false
                       Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
         'dependency-key->wire $ %{} 'CodeEntry
           :doc "|Keep the legacy keys in dependency maps sent to the client."
           :code $ quote $ defn dependency-key->wire (key) key
-          :examples $ []
           :schema $ quote $ Fn schema/DependencyKey (-> schema/DependencyKey)
-        'goto-def $ %{} 'CodeEntry (:doc |)
+        'goto-def $ %{} 'CodeEntry
           :code $ quote $ defn goto-def (db op-data sid op-id op-time)
             let
                 data $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
@@ -9131,7 +8598,6 @@
                                   Map app.schema/WireValue app.schema/WireValue
                               warn $ str "|Does not exist: " bookmark
                         warn $ str "|From external ns: " bookmark
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
@@ -9171,9 +8637,8 @@
                           swap! *deps assoc key @*entry-deps
                           , &unit
               DependencyGraph :dependencies @*deps :usages @*usages
-          :examples $ []
           :schema $ quote $ Fn (Map String schema/FileEntry) (-> DependencyGraph)
-        'parse-bookmarks-collect! $ %{} 'CodeEntry (:doc |)
+        'parse-bookmarks-collect! $ %{} 'CodeEntry
           :code $ quote $ defn parse-bookmarks-collect! (tree local-defs import-rules this-ns this-def collect!)
             match tree
               (List children)
@@ -9201,11 +8666,10 @@
                             collect! $ schema/DependencyKey :reference namespace sym
                       , &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn schema/CirruSyntax (Set String) (List DependencyImport) String String
             Fn schema/DependencyKey $ -> Unit
             -> Unit
-        'parse-ns-rules $ %{} 'CodeEntry (:doc |)
+        'parse-ns-rules $ %{} 'CodeEntry
           :code $ quote $ defn parse-ns-rules (form)
             match form
               (String _leaf) ([])
@@ -9244,10 +8708,9 @@
                                               .unwrap $ nth pieces 2
                                               List String
                                           _ $ []
-          :examples $ []
           :schema $ quote $ Fn schema/CirruSyntax
             -> $ List DependencyImport
-        'peek-def $ %{} 'CodeEntry (:doc |)
+        'peek-def $ %{} 'CodeEntry
           :code $ quote $ defn peek-def (db text sid op-id op-time)
             let
                 reference $ parse-def text
@@ -9283,11 +8746,10 @@
                               Map app.schema/WireValue app.schema/WireValue
                             warn $ str "|Does not exist: " namespace "| " name
                         warn $ str "|External dep: " namespace
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'refresh-usages-dict $ %{} 'CodeEntry (:doc |)
+        'refresh-usages-dict $ %{} 'CodeEntry
           :code $ quote $ defn refresh-usages-dict (db sid op-id op-time)
             let
                 graph $ parse-all-deps $ decode-map-as
@@ -9296,7 +8758,6 @@
               -> db
                 assoc :usages-dict $ wire-dependency-map $ :usages graph
                 assoc :deps-dict $ wire-dependency-map $ :dependencies graph
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry (:name |typed-graph-preserves-anonymous-wire-keys)
@@ -9338,7 +8799,7 @@
                 #{} $ schema/DependencyKey :def |demo.main |second
                 schema/read-dependency-set $ .unwrap $ get usages-dict first-ref
             :tags $ #{} :unit
-        'resolve-definition $ %{} 'CodeEntry (:doc |)
+        'resolve-definition $ %{} 'CodeEntry
           :code $ quote $ defn resolve-definition (db sid reference)
             match
               to-bookmark $ to-writer db sid
@@ -9370,12 +8831,11 @@
                           if (= method :refer)
                             Some $ app.bookmark/%bookmark :def target name $ []
                             , None
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String app.util/SymbolReference
             -> $ Option app.bookmark/%bookmark
             :features :io
             :open :decode
-        'use-import-def $ %{} 'CodeEntry (:doc |)
+        'use-import-def $ %{} 'CodeEntry
           :code $ quote $ defn use-import-def (db picked sid op-id op-time)
             match
               to-bookmark $ to-writer db sid
@@ -9455,34 +8915,30 @@
                                           to-tree $ [] |:require $ [] pick-ns |:as alias
                                     next $ app.updater.writer/write-bookmark-node db ns-bookmark next-tree
                                   insert next $ str alias |/
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'wire-dependency-map $ %{} 'CodeEntry (:doc |)
+        'wire-dependency-map $ %{} 'CodeEntry
           :code $ quote $ defn wire-dependency-map (relations)
             filter-map-kv relations $ fn (key linked)
               MapEntryDecision :keep (dependency-key->wire key) (.map linked dependency-key->wire)
-          :examples $ []
           :schema $ quote $ Fn
             Map schema/DependencyKey $ Set schema/DependencyKey
             -> $ Map schema/WireValue $ Set schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.analyze
-          :require
-            app.util :refer $ bookmark->path to-writer to-bookmark parse-deps tree->cirru cirru->tree parse-def push-warning
-            app.util.stack :refer $ push-bookmark
-            app.schema :as schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.analyze $ :require
+          app.util :refer $ bookmark->path to-writer to-bookmark parse-deps tree->cirru cirru->tree parse-def push-warning
+          app.util.stack :refer $ push-bookmark
+          app.schema :as schema
     'app.updater.configs $ %{} 'FileEntry
       :defs $ {}
-        'EntryUpdate $ %{} 'CodeEntry (:doc |)
+        'EntryUpdate $ %{} 'CodeEntry
           :code $ quote $ defenum EntryUpdate
             :reset $ Map String $ Map app.schema/WireValue app.schema/WireValue
             :merge $ Map String $ Map app.schema/WireValue app.schema/WireValue
             :dissoc String
-          :examples $ []
           :schema $ quote EnumDef
-        'read-entry-update $ %{} 'CodeEntry (:doc |)
+        'read-entry-update $ %{} 'CodeEntry
           :code $ quote $ defn read-entry-update (raw)
             let
                 items $ decode-map-as raw $ List app.schema/WireValue
@@ -9498,9 +8954,8 @@
                     Map String $ Map app.schema/WireValue app.schema/WireValue
                   :dissoc $ EntryUpdate :dissoc $ decode-map-as payload 'String
                   _ $ raise |Unknown-entry-update-operation
-          :examples $ []
           :schema $ quote $ Fn Input (-> EntryUpdate) (:generics Input) (:open :decode)
-        'update-configs $ %{} 'CodeEntry (:doc |)
+        'update-configs $ %{} 'CodeEntry
           :code $ quote $ defn update-configs (db settings session-id op-id op-time)
             if (contains? settings :version)
               raise "|Project version is managed by deps.cirru; use caps version set and reload."
@@ -9509,10 +8964,9 @@
                   .unwrap-or (get db :configs) (app.util/empty-wire-map)
                   Map app.schema/WireValue app.schema/WireValue
                 , settings
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) (Map app.schema/WireValue app.schema/WireValue) String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'update-entries $ %{} 'CodeEntry (:doc |)
+        'update-entries $ %{} 'CodeEntry
           :code $ quote $ defn update-entries (db operation session-id op-id op-time)
             let
                 entries $ decode-map-as
@@ -9523,7 +8977,6 @@
                   (:merge value) (merge entries value)
                   (:dissoc name) (dissoc entries name)
               assoc db :entries next
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) EntryUpdate String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
           :tests $ [] $ %{} 'TestEntry
@@ -9558,21 +9011,18 @@
                 get removed :entries
               assert= true rejected?
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.configs
-          :require (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.configs $ :require (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.ir $ %{} 'FileEntry
       :defs $ {}
-        'NamespaceTransfer $ %{} 'CodeEntry (:doc |)
+        'NamespaceTransfer $ %{} 'CodeEntry
           :code $ quote $ defstruct NamespaceTransfer (:from String) (:to String)
-          :examples $ []
           :schema $ quote StructDef
-        'SiblingEdit $ %{} 'CodeEntry (:doc |)
+        'SiblingEdit $ %{} 'CodeEntry
           :code $ quote $ def SiblingEdit
             defenum SiblingEdit (:leaf-before) (:leaf-after) (:expr-before) (:expr-after)
-          :examples $ []
           :schema $ quote EnumDef
-        'add-def $ %{} 'CodeEntry (:doc |)
+        'add-def $ %{} 'CodeEntry
           :code $ quote $ defn add-def (db op-data session-id op-id op-time)
             let
                 items $ decode-map-as op-data $ List String
@@ -9589,11 +9039,10 @@
               app.updater.writer/write-bookmark-entry db
                 app.bookmark/%bookmark :def namespace definition $ []
                 , entry
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'add-ns $ %{} 'CodeEntry (:doc |)
+        'add-ns $ %{} 'CodeEntry
           :code $ quote $ defn add-ns (db op-data session-id op-id op-time)
             let
                 namespace $ decode-map-as op-data String
@@ -9607,16 +9056,14 @@
               decode-map-as
                 -> db (app.util/path-assoc-2 :files namespace file) (app.util/path-assoc-4 :sessions session-id :writer :selected-ns namespace)
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'append-leaf $ %{} 'CodeEntry (:doc |)
+        'append-leaf $ %{} 'CodeEntry
           :code $ quote $ defn append-leaf (db op-data session-id op-id op-time) (insert-empty-leaf db session-id op-id op-time true)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'call-replace-expr $ %{} 'CodeEntry (:doc |)
+        'call-replace-expr $ %{} 'CodeEntry
           :code $ quote $ defn call-replace-expr (node from to)
             match node
               (app.schema/CirruLeafShape leaf)
@@ -9637,9 +9084,8 @@
                           MapEntryDecision :drop
                           MapEntryDecision :keep key leaf
                       (app.schema/CirruExprShape nested) (MapEntryDecision :keep key nested)
-          :examples $ []
           :schema $ quote $ Fn schema/CirruNode String String (-> schema/CirruNode)
-        'clone-ns $ %{} 'CodeEntry (:doc |)
+        'clone-ns $ %{} 'CodeEntry
           :code $ quote $ defn clone-ns (db op-data sid op-id op-time)
             let
                 writer $ .unwrap $ to-writer db sid
@@ -9685,10 +9131,9 @@
                             , :sessions sid :writer :selected-ns new-ns
                           Map app.schema/WireValue app.schema/WireValue
                 (:err _error) (warn "|Not a valid string!")
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'delete-entry $ %{} 'CodeEntry (:doc |)
+        'delete-entry $ %{} 'CodeEntry
           :code $ quote $ defn delete-entry (db op-data session-id op-id op-time)
             let
                 bookmark $ app.bookmark/read-bookmark op-data
@@ -9712,10 +9157,9 @@
               decode-map-as
                 app.util/path-assoc-3 (assoc db :files next-files) :sessions session-id :writer next-writer
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'delete-node $ %{} 'CodeEntry (:doc |)
+        'delete-node $ %{} 'CodeEntry
           :code $ quote $ defn delete-node (db _op-data session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9738,10 +9182,9 @@
                         .unwrap $ get child-keys $ dec idx
                       next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (dissoc children current)
                     app.updater.writer/focus next next-focus session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'draft-expr $ %{} 'CodeEntry (:doc |)
+        'draft-expr $ %{} 'CodeEntry
           :code $ quote $ defn draft-expr (db op-data session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9749,11 +9192,10 @@
                   app.util/get-required-path db $ [] :sessions session-id :user-id
                   , String
               app.updater.writer/write-bookmark-node db bookmark $ cirru->tree op-data author op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'duplicate $ %{} 'CodeEntry (:doc |)
+        'duplicate $ %{} 'CodeEntry
           :code $ quote $ defn duplicate (db _op-data session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9767,22 +9209,19 @@
               app.updater.writer/focus next
                 conj (app.bookmark/get-focus parent) key
                 , session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'expr-after $ %{} 'CodeEntry (:doc |)
+        'expr-after $ %{} 'CodeEntry
           :code $ quote $ defn expr-after (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :expr-after
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'expr-before $ %{} 'CodeEntry (:doc |)
+        'expr-before $ %{} 'CodeEntry
           :code $ quote $ defn expr-before (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :expr-before
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'expr-replace $ %{} 'CodeEntry (:doc |)
+        'expr-replace $ %{} 'CodeEntry
           :code $ quote $ defn expr-replace (db op-data session-id op-id op-time)
             let
                 fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
@@ -9795,10 +9234,9 @@
                 bookmark $ app.bookmark/read-bookmark $ .unwrap (get fields :bookmark)
                 node $ app.updater.writer/read-bookmark-node db bookmark
               app.updater.writer/write-bookmark-node db bookmark $ call-replace-expr node from to
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'file-config $ %{} 'CodeEntry (:doc |)
+        'file-config $ %{} 'CodeEntry
           :code $ quote $ defn file-config (db op-data sid op-id op-time)
             match (app.util/path-get-4 db :sessions sid :writer :selected-ns)
               (:ok value)
@@ -9816,10 +9254,9 @@
                         Map app.schema/WireValue app.schema/WireValue
               (:err error)
                 if (empty? error) db $ raise error
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'fold-to-end $ %{} 'CodeEntry (:doc |)
+        'fold-to-end $ %{} 'CodeEntry
           :code $ quote $ defn fold-to-end (db session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9848,11 +9285,10 @@
                           MapEntryDecision :drop
                       child $ schema/CirruExprShape :at op-time :by author :data boxed
                     app.updater.writer/write-bookmark-node db parent $ assoc expr :data $ assoc prior end-key child
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'indent $ %{} 'CodeEntry (:doc |)
+        'indent $ %{} 'CodeEntry
           :code $ quote $ defn indent (db session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9865,10 +9301,9 @@
               app.updater.writer/focus next
                 conj (app.bookmark/get-focus bookmark) bisection/mid-id
                 , session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'insert-empty-leaf $ %{} 'CodeEntry (:doc |)
+        'insert-empty-leaf $ %{} 'CodeEntry
           :code $ quote $ defn insert-empty-leaf (db session-id op-id op-time at-end?)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9883,10 +9318,9 @@
               app.updater.writer/focus updated
                 conj (app.bookmark/get-focus bookmark) key
                 , session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number Bool
             -> $ Map schema/WireValue schema/WireValue
-        'insert-sibling $ %{} 'CodeEntry (:doc |)
+        'insert-sibling $ %{} 'CodeEntry
           :code $ quote $ defn insert-sibling (db session-id op-id op-time edit)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -9925,27 +9359,23 @@
               app.updater.writer/focus changed
                 if expression? (conj next-focus bisection/mid-id) next-focus
                 , session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number SiblingEdit
             -> $ Map schema/WireValue schema/WireValue
-        'leaf-after $ %{} 'CodeEntry (:doc |)
+        'leaf-after $ %{} 'CodeEntry
           :code $ quote $ defn leaf-after (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :leaf-after
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'leaf-before $ %{} 'CodeEntry (:doc |)
+        'leaf-before $ %{} 'CodeEntry
           :code $ quote $ defn leaf-before (db _op-data session-id op-id op-time)
             insert-sibling db session-id op-id op-time $ SiblingEdit :leaf-before
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'prepend-leaf $ %{} 'CodeEntry (:doc |)
+        'prepend-leaf $ %{} 'CodeEntry
           :code $ quote $ defn prepend-leaf (db op-data session-id op-id op-time) (insert-empty-leaf db session-id op-id op-time false)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'remove-def $ %{} 'CodeEntry (:doc |)
+        'remove-def $ %{} 'CodeEntry
           :code $ quote $ defn remove-def (db op-data session-id op-id op-time)
             let
                 selected-ns $ .unwrap $ app.util/path-get-4 db :sessions session-id :writer :selected-ns
@@ -9958,10 +9388,9 @@
                     .unwrap-or defs $ app.util/empty-wire-map
                     Map String app.schema/WireValue
                   decode-map-as op-data String
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'remove-ns $ %{} 'CodeEntry (:doc |)
+        'remove-ns $ %{} 'CodeEntry
           :code $ quote $ defn remove-ns (db op-data session-id _op-id _op-time)
             let
                 namespace $ decode-map-as op-data String
@@ -9974,10 +9403,9 @@
                   Result :ok $ assert-type namespace schema/WireValue
                 app.util/path-assoc-4 next-db :sessions session-id :writer :selected-ns None
                 , next-db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'rename $ %{} 'CodeEntry (:doc |)
+        'rename $ %{} 'CodeEntry
           :code $ quote $ defn rename (db op-data session-id op-id op-time)
             let
                 data $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
@@ -10041,11 +9469,10 @@
                           next-files $ assoc without-old new-ns $ assoc destination :defs
                             assoc (:defs destination) new-name next-entry
                         retarget-active-bookmark (assoc db :files next-files) session-id old-ns (Some old-name) new-ns new-name
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'replace-file $ %{} 'CodeEntry (:doc |)
+        'replace-file $ %{} 'CodeEntry
           :code $ quote $ defn replace-file (db view sid op-id op-time)
             let
                 author $ match (app.util/path-get-3 db :sessions sid :user-id)
@@ -10061,11 +9488,10 @@
                           imported $ app.source/import-cli-file view author op-time
                         app.util/path-assoc-2 db :files namespace $ :file imported
                 (:err _error) db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'reset-at $ %{} 'CodeEntry (:doc |)
+        'reset-at $ %{} 'CodeEntry
           :code $ quote $ defn reset-at (db op-data session-id op-id op-time)
             let
                 target $ app.updater.writer/read-edit-bookmark op-data
@@ -10105,16 +9531,14 @@
                           (:some file)
                             assoc db :files $ assoc files namespace $ assoc file :defs
                               dissoc (:defs file) definition
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'reset-files $ %{} 'CodeEntry (:doc |)
+        'reset-files $ %{} 'CodeEntry
           :code $ quote $ defn reset-files (db session-id op-id op-time)
             assoc db :files $ .unwrap-or (get db :saved-files) (app.util/empty-wire-map)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'reset-ns $ %{} 'CodeEntry (:doc |)
+        'reset-ns $ %{} 'CodeEntry
           :code $ quote $ defn reset-ns (db op-data session-id op-id op-time)
             let
                 namespace $ decode-map-as op-data String
@@ -10127,10 +9551,9 @@
               assoc db :files $ match (get saved namespace)
                 (:some file) (assoc files namespace file)
                 (:none) (dissoc files namespace)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'retarget-active-bookmark $ %{} 'CodeEntry (:doc |)
+        'retarget-active-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn retarget-active-bookmark (db sid old-ns old-def new-ns new-def)
             let
                 writer $ to-writer db sid
@@ -10161,7 +9584,6 @@
                           , 0
                         , Number
                     decode-map-as (app.util/path-assoc-5 db :sessions sid :writer :stack pointer bookmark) (Map app.schema/WireValue app.schema/WireValue)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String (Option String) String String
             -> $ Map schema/WireValue schema/WireValue
         'swap-left $ %{} 'CodeEntry
@@ -10185,10 +9607,9 @@
                 app.updater.writer/focus next
                   conj (app.bookmark/get-focus parent) left
                   , session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'toggle-comment $ %{} 'CodeEntry (:doc |)
+        'toggle-comment $ %{} 'CodeEntry
           :code $ quote $ defn toggle-comment (db sid op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db sid)
@@ -10224,7 +9645,6 @@
                     app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data next-data
                 (app.schema/CirruLeafShape leaf)
                   do (println "|Toggle comment at wrong place," leaf) db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
@@ -10241,7 +9661,6 @@
                   dissoc files $ :from transfer
                   , files
               assoc db :files $ assoc next (:to transfer) source
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) T Bool
             -> $ Map schema/WireValue schema/WireValue
             :generics T
@@ -10268,7 +9687,7 @@
               assert= (Result :ok None)
                 app.util/path-get-4 (remove-ns copied |demo.source |sid |edit 1) :sessions |sid :writer :selected-ns
             :tags $ #{} :unit
-        'unindent $ %{} 'CodeEntry (:doc |)
+        'unindent $ %{} 'CodeEntry
           :code $ quote $ defn unindent (db session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -10305,10 +9724,9 @@
                               rest remaining
                               bisection/bisect next-key limit
                     app.updater.writer/write-bookmark-node db parent $ assoc base :data next-data
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'unindent-leaf $ %{} 'CodeEntry (:doc |)
+        'unindent-leaf $ %{} 'CodeEntry
           :code $ quote $ defn unindent-leaf (db session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -10322,10 +9740,9 @@
                     updated $ app.updater.writer/write-bookmark-node db parent $ .unwrap (get children key)
                   app.updater.writer/focus updated (app.bookmark/get-focus parent) session-id op-id op-time
                 , db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'update-leaf $ %{} 'CodeEntry (:doc |)
+        'update-leaf $ %{} 'CodeEntry
           :code $ quote $ defn update-leaf (db op-data session-id op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
@@ -10350,20 +9767,18 @@
                           do (println "|invalid updata op:" op-data) db
                       do (println "|invalid updata op:" op-data) db
                 (app.schema/CirruExprShape _expr) (raise "|Expected Cirru leaf node")
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.ir
-          :require (app.schema :as schema) (bisection-key.core :as bisection)
-            app.util.list :refer $ dissoc-idx
-            bisection-key.util :refer $ key-before key-after key-prepend key-append assoc-prepend key-nth assoc-nth val-nth get-min-key assoc-before
-            app.bookmark :refer $ Bookmark %bookmark
-            app.util :refer $ expr? leaf? bookmark->path to-writer to-bookmark cirru->tree push-warning
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.ir $ :require (app.schema :as schema) (bisection-key.core :as bisection)
+          app.util.list :refer $ dissoc-idx
+          bisection-key.util :refer $ key-before key-after key-prepend key-append assoc-prepend key-nth assoc-nth val-nth get-min-key assoc-before
+          app.bookmark :refer $ Bookmark %bookmark
+          app.util :refer $ expr? leaf? bookmark->path to-writer to-bookmark cirru->tree push-warning
     'app.updater.notify $ %{} 'FileEntry
       :defs $ {}
-        'broadcast $ %{} 'CodeEntry (:doc |)
+        'broadcast $ %{} 'CodeEntry
           :code $ quote $ defn broadcast (db op-data sid op-id op-time)
             let
                 user-id $ decode-map-as
@@ -10383,41 +9798,35 @@
                     push-info op-id op-time message
                     get session :notifications
               assoc db :sessions next-sessions
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/WireValue String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'clear $ %{} 'CodeEntry (:doc |)
+        'clear $ %{} 'CodeEntry
           :code $ quote $ defn clear (db op-data session-id op-id op-time)
             app.util/path-assoc-3 db :sessions session-id :notifications $ []
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) app.schema/WireValue String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'push-message $ %{} 'CodeEntry (:doc |)
+        'push-message $ %{} 'CodeEntry
           :code $ quote $ defn push-message (db kind text sid op-id op-time)
             decode-map-as
               app.util/path-update-3 db :sessions sid :notifications $ app.util/push-notification kind op-id op-time text
               Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) Tag String String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.notify
-          :require
-            app.util :refer $ push-info
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.notify $ :require
+          app.util :refer $ push-info
+          app.schema :as app-schema
     'app.updater.router $ %{} 'FileEntry
       :defs $ {}
-        'Route $ %{} 'CodeEntry (:doc |)
+        'Route $ %{} 'CodeEntry
           :code $ quote $ defenum Route (:files) (:graph) (:editor) (:profile) (:search) (:configs) (:watching String)
-          :examples $ []
           :schema $ quote EnumDef
-        'change $ %{} 'CodeEntry (:doc |)
+        'change $ %{} 'CodeEntry
           :code $ quote $ defn change (db route session-id _op-id _op-time)
             app.util/path-assoc-3 db :sessions session-id :router $ route->wire route
-          :examples $ []
           :schema $ quote $ Fn (Map app.schema/WireValue app.schema/WireValue) Route String String Number
             -> $ Map app.schema/WireValue app.schema/WireValue
-        'read-route $ %{} 'CodeEntry (:doc |)
+        'read-route $ %{} 'CodeEntry
           :code $ quote $ defn read-route (raw)
             match (try-decode-map-as raw Route)
               (:ok r) r
@@ -10431,7 +9840,6 @@
                   (:configs) (Route :configs)
                   (:watching sid) (Route :watching sid)
                   _ $ raise |Unknown-editor-route
-          :examples $ []
           :schema $ quote $ Fn Raw (-> Route) (:generics Raw)
         'route->wire $ %{} 'CodeEntry
           :doc "|Encode a typed route as the original anonymous WebSocket enum."
@@ -10444,7 +9852,6 @@
               (:search) (app.schema/RouterView :search)
               (:configs) (app.schema/RouterView :configs)
               (:watching sid) (app.schema/RouterView :watching sid)
-          :examples $ []
           :schema $ quote $ Fn Route (-> app.schema/RouterView)
           :tests $ [] $ %{} 'TestEntry
             :name |checked-local-routes-retain-anonymous-wire-protocol
@@ -10466,20 +9873,17 @@
           :doc "|Encode a typed navigation request using the existing WebSocket action format."
           :code $ quote $ defn route-op (route)
             app.schema/DispatchOp :router/change $ route->wire route
-          :examples $ []
           :schema $ quote $ Fn Route (-> app.schema/DispatchOp)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.router
-          :require (app.util :as app-util) (app.schema :as app-schema)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.router $ :require (app.util :as app-util) (app.schema :as app-schema)
     'app.updater.session $ %{} 'FileEntry
       :defs $ {}
-        'connect $ %{} 'CodeEntry (:doc |)
+        'connect $ %{} 'CodeEntry
           :code $ quote $ defn connect (db session-id op-id op-time)
             app.util/path-assoc-2 db :sessions session-id $ merge schema/session $ {} (:id session-id)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'disconnect $ %{} 'CodeEntry (:doc |)
+        'disconnect $ %{} 'CodeEntry
           :code $ quote $ defn disconnect (db session-id op-id op-time)
             update db :sessions $ fn (sessions)
               fn-type $ Fn schema/WireValue
@@ -10488,28 +9892,24 @@
               dissoc
                 decode-map-as sessions $ Map String app.schema/WireValue
                 , session-id
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'select-ns $ %{} 'CodeEntry (:doc |)
+        'select-ns $ %{} 'CodeEntry
           :code $ quote $ defn select-ns (db op-data session-id op-id op-time) (app.util/path-assoc-4 db :sessions session-id :writer :selected-ns op-data)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.session
-          :require (app.schema :as schema) (app.util :as app-util)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.session $ :require (app.schema :as schema) (app.util :as app-util)
     'app.updater.user $ %{} 'FileEntry
       :defs $ {}
-        'change-theme $ %{} 'CodeEntry (:doc |)
+        'change-theme $ %{} 'CodeEntry
           :code $ quote $ defn change-theme (db theme sid _op-id _op-time)
             -> db
               app.util/path-assoc-3 :users (session-user-id db sid) :theme theme
               app.util/path-assoc-3 :sessions sid :theme theme
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Tag String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'log-in $ %{} 'CodeEntry (:doc |)
+        'log-in $ %{} 'CodeEntry
           :code $ quote $ defn log-in (db credentials session-id op-id op-time)
             let[] (username password) credentials $ let
                 users $ decode-map-as
@@ -10538,28 +9938,24 @@
                       push-warning op-id op-time $ str "|No user named: " username
                       get session :notifications
               assoc db :sessions $ assoc sessions session-id next
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'log-out $ %{} 'CodeEntry (:doc |)
+        'log-out $ %{} 'CodeEntry
           :code $ quote $ defn log-out (db op-data session-id op-id op-time) (app.util/path-assoc-3 db :sessions session-id :user-id None)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Unit String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'nickname $ %{} 'CodeEntry (:doc |)
+        'nickname $ %{} 'CodeEntry
           :code $ quote $ defn nickname (db nickname sid _op-id _op-time)
             app.util/path-assoc-3 db :users (session-user-id db sid) :nickname $ if (blank? nickname) |Someone nickname
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'session-user-id $ %{} 'CodeEntry (:doc |)
+        'session-user-id $ %{} 'CodeEntry
           :code $ quote $ defn session-user-id (db sid)
             match (app.util/path-get-3 db :sessions sid :user-id)
               (:ok value) (decode-map-as value 'String)
               (:err _error) (raise |Missing-session-user-id)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String (-> String)
-        'sign-up $ %{} 'CodeEntry (:doc |)
+        'sign-up $ %{} 'CodeEntry
           :code $ quote $ defn sign-up (db op-data session-id op-id op-time)
             let[] (username password) op-data $ let
                 users $ decode-map-as
@@ -10578,24 +9974,21 @@
                     -> db (app.util/path-assoc-3 :sessions session-id :user-id new-user-id)
                       app.util/path-assoc-2 :users new-user-id $ merge schema/user $ {} (:id new-user-id) (:name username) (:nickname username)
                         :password $ md5 password
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
             -> $ Map schema/WireValue schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.user
-          :require
-            app.util :refer $ find-first push-warning
-            app.util.compile :refer $ md5
-            app.schema :as schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.user $ :require
+          app.util :refer $ find-first push-warning
+          app.util.compile :refer $ md5
+          app.schema :as schema
     'app.updater.watcher $ %{} 'FileEntry
       :defs $ {}
-        'choose-source-version $ %{} 'CodeEntry (:doc |)
+        'choose-source-version $ %{} 'CodeEntry
           :code $ quote $ defn choose-source-version (label previous current incoming)
             if (= current previous) incoming $ if
               or (= incoming previous) (= incoming current)
               , current $ raise
                 str "|Source changed while editor has pending changes: " label
-          :examples $ []
           :schema $ quote $ Fn String T T T (-> T) (:generics T)
             :where $ T Eq
           :tests $ [] $ %{} 'TestEntry
@@ -10608,15 +10001,14 @@
                 do (choose-source-version |config |base |local |remote) false
                 fn (_error) true
             :tags $ #{} :unit
-        'file-change $ %{} 'CodeEntry (:doc |)
+        'file-change $ %{} 'CodeEntry
           :code $ quote $ defn file-change (db project sid op-id op-time)
             match (try-file-change db project sid op-id op-time)
               (:ok next-db) next-db
               (:err err) (raise err)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) source/SourceProject String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'refresh-files $ %{} 'CodeEntry (:doc |)
+        'refresh-files $ %{} 'CodeEntry
           :code $ quote $ defn refresh-files (previous current incoming)
             filter-map-kv (merge previous current incoming)
               fn (namespace _file)
@@ -10625,7 +10017,6 @@
                   choose-source-version namespace (get previous namespace) (get current namespace) (get incoming namespace)
                   (:none) (MapEntryDecision :drop)
                   (:some file) (MapEntryDecision :keep namespace file)
-          :examples $ []
           :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Map String schema/FileEntry)
             -> $ Map String schema/FileEntry
           :tests $ [] $ %{} 'TestEntry (:name |nonoverlap-add-remove-and-pending-namespace)
@@ -10653,19 +10044,18 @@
                   , false
                 fn (_error) true
             :tags $ #{} :unit
-        'try-choose-source-version $ %{} 'CodeEntry (:doc |)
+        'try-choose-source-version $ %{} 'CodeEntry
           :code $ quote $ defn try-choose-source-version (label previous current incoming)
             if (= current previous) (Result :ok incoming)
               if
                 or (= incoming previous) (= incoming current)
                 Result :ok current
                 Result :err $ str "|Source changed while editor has pending changes: " label
-          :examples $ []
           :schema $ quote $ Fn String T T T
             -> $ Result T String
             :generics T
             :where $ T Eq
-        'try-file-change $ %{} 'CodeEntry (:doc |)
+        'try-file-change $ %{} 'CodeEntry
           :code $ quote $ defn try-file-change (db project _sid _op-id _op-time)
             let
                 canonical $ source/restore-editor-state project None
@@ -10715,10 +10105,9 @@
                             assoc :saved-configs $ .unwrap $ get canonical :configs
                             assoc :entries entries
                             assoc :saved-entries $ :entries project
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) source/SourceProject String String Number
             -> $ Result (Map schema/WireValue schema/WireValue) String
-        'try-refresh-files $ %{} 'CodeEntry (:doc |)
+        'try-refresh-files $ %{} 'CodeEntry
           :code $ quote $ defn try-refresh-files (previous current incoming)
             let
                 all-keys $ .to-list $ keys (merge previous current incoming)
@@ -10737,15 +10126,13 @@
                           (:none) (recur more acc)
                           (:some file)
                             recur more $ assoc acc namespace file
-          :examples $ []
           :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Map String schema/FileEntry)
             -> $ Result (Map String schema/FileEntry) String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.watcher
-          :require (app.source :as source) (app.schema :as schema) (app.util :as app-util)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.watcher $ :require (app.source :as source) (app.schema :as schema) (app.util :as app-util)
     'app.updater.writer $ %{} 'FileEntry
       :defs $ {}
-        'accept-project-save $ %{} 'CodeEntry (:doc |)
+        'accept-project-save $ %{} 'CodeEntry
           :code $ quote $ defn accept-project-save (db receipt selected sid op-id op-time)
             -> (accept-source-save db receipt selected sid op-id op-time)
               assoc :saved-configs $ decode-map-as
@@ -10754,17 +10141,15 @@
               assoc :saved-entries $ decode-map-as
                 .unwrap $ get db :entries
                 Map String $ Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.source/SourceSave (Option String) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'accept-source-save $ %{} 'CodeEntry (:doc |)
+        'accept-source-save $ %{} 'CodeEntry
           :code $ quote $ defn accept-source-save (db receipt selected sid op-id op-time)
             let
                 revision $ match receipt
                   (:saved value) value
                   (:unchanged value) value
               assoc (save-files db selected sid op-id op-time) :source-revision revision
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.source/SourceSave (Option String) String String Number
             -> $ Map schema/WireValue schema/WireValue
           :tests $ [] $ %{} 'TestEntry
@@ -10810,7 +10195,7 @@
                   .unwrap $ first messages
                   , :text
             :tags $ #{} :unit
-        'collapse $ %{} 'CodeEntry (:doc |)
+        'collapse $ %{} 'CodeEntry
           :code $ quote $ defn collapse (db idx session-id op-id op-time)
             decode-map-as
               app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
@@ -10825,16 +10210,14 @@
                     assoc fields :stack $ slice stack idx
                     , :pointer 0
               Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Number String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'doc-set $ %{} 'CodeEntry (:doc |)
+        'doc-set $ %{} 'CodeEntry
           :code $ quote $ defn doc-set (db bookmark docstring sid op-id op-time)
             write-bookmark-entry db bookmark $ assoc (read-bookmark-entry db bookmark) :doc docstring
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark String String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'draft-ns $ %{} 'CodeEntry (:doc |)
+        'draft-ns $ %{} 'CodeEntry
           :code $ quote $ defn draft-ns (db op-data sid op-id op-time)
             -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
               fn-type $ Fn (Option schema/WireValue)
@@ -10845,20 +10228,18 @@
                   .unwrap-or writer $ app.util/empty-wire-map
                   Map app.schema/WireValue app.schema/WireValue
                 , :draft-ns op-data
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'edit $ %{} 'CodeEntry (:doc |)
+        'edit $ %{} 'CodeEntry
           :code $ quote $ defn edit (db op-data session-id op-id op-time)
             let
                 bookmark $ read-edit-bookmark op-data
               -> db
                 app.util/path-update-3 :sessions session-id :writer $ push-bookmark bookmark false
                 app.util/path-assoc-3 :sessions session-id :router $ schema/RouterView :editor
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'edit-ns $ %{} 'CodeEntry (:doc |)
+        'edit-ns $ %{} 'CodeEntry
           :code $ quote $ defn edit-ns (db sid op-id op-time)
             let
                 writer $ to-writer db sid
@@ -10870,10 +10251,9 @@
                       , false
                     Map app.schema/WireValue app.schema/WireValue
                 (:none) db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'finish $ %{} 'CodeEntry (:doc |)
+        'finish $ %{} 'CodeEntry
           :code $ quote $ defn finish (db sid op-id op-time)
             app.util/path-update-3 db :sessions sid :writer $ fn (writer)
               fn-type $ Fn (Option schema/WireValue)
@@ -10892,10 +10272,9 @@
                     , stack
                 -> writer-map (assoc :stack next-stack)
                   assoc :pointer $ if (> pointer 0) (dec pointer) pointer
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'focus $ %{} 'CodeEntry (:doc |)
+        'focus $ %{} 'CodeEntry
           :code $ quote $ defn focus (db next-focus session-id op-id op-time)
             let
                 writer $ .unwrap $ app.util/to-writer db session-id
@@ -10911,10 +10290,9 @@
                         (:def namespace definition _focus) (%bookmark :def namespace definition next-focus)
                         (:ns namespace _focus) (%bookmark :ns namespace next-focus)
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'go-down $ %{} 'CodeEntry (:doc |)
+        'go-down $ %{} 'CodeEntry
           :code $ quote $ defn go-down (db op-data session-id op-id op-time)
             let
                 writer $ .unwrap $ app.util/to-writer db session-id
@@ -10941,10 +10319,9 @@
                         conj focus $ if tail?
                           .unwrap $ get-max-key target-data
                           .unwrap $ get-min-key target-data
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'go-left $ %{} 'CodeEntry (:doc |)
+        'go-left $ %{} 'CodeEntry
           :code $ quote $ defn go-left (db session-id op-id op-time)
             let
                 writer $ .unwrap $ app.util/to-writer db session-id
@@ -10969,10 +10346,9 @@
                   next-coord $ if (= 0 idx) last-coord $ .unwrap
                     .get child-keys $ dec idx
                 focus db (conj parent-focus next-coord) session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'go-right $ %{} 'CodeEntry (:doc |)
+        'go-right $ %{} 'CodeEntry
           :code $ quote $ defn go-right (db session-id op-id op-time)
             let
                 writer $ .unwrap $ app.util/to-writer db session-id
@@ -10999,10 +10375,9 @@
                     , last-coord $ .unwrap
                       .get child-keys $ inc idx
                 focus db (conj parent-focus next-coord) session-id op-id op-time
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'go-up $ %{} 'CodeEntry (:doc |)
+        'go-up $ %{} 'CodeEntry
           :code $ quote $ defn go-up (db session-id op-id op-time)
             let
                 writer $ .unwrap $ app.util/to-writer db session-id
@@ -11015,15 +10390,13 @@
                 (:some parent)
                   focus db (app.bookmark/get-focus parent) session-id op-id op-time
                 (:none) db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'hide-peek $ %{} 'CodeEntry (:doc |)
+        'hide-peek $ %{} 'CodeEntry
           :code $ quote $ defn hide-peek (db op-data sid op-id op-time) (app.util/path-assoc-4 db :sessions sid :writer :peek-def None)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'move-next $ %{} 'CodeEntry (:doc |)
+        'move-next $ %{} 'CodeEntry
           :code $ quote $ defn move-next (db sid op-id op-time)
             -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
               fn-type $ Fn (Option schema/WireValue)
@@ -11039,10 +10412,9 @@
                 assoc writer-map :pointer $ if
                   >= pointer $ dec $ count stack
                   , pointer $ inc pointer
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'move-order $ %{} 'CodeEntry (:doc |)
+        'move-order $ %{} 'CodeEntry
           :code $ quote $ defn move-order (db op-map sid op-id op-time)
             let
                 from-idx $
@@ -11089,10 +10461,9 @@
                             slice stack $ inc from-idx
                     -> writer-map (assoc :pointer next-pointer) (assoc :stack next-stack)
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map Tag Number) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'move-previous $ %{} 'CodeEntry (:doc |)
+        'move-previous $ %{} 'CodeEntry
           :code $ quote $ defn move-previous (db sid op-id op-time)
             -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
               fn-type $ Fn (Option schema/WireValue)
@@ -11105,10 +10476,9 @@
                     .unwrap-or (get writer-map :pointer) 0
                     , Number
                 assoc writer-map :pointer $ if (> pointer 0) (dec pointer) 0
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'paste $ %{} 'CodeEntry (:doc |)
+        'paste $ %{} 'CodeEntry
           :code $ quote $ defn paste (db op-data sid op-id op-time)
             let
                 bookmark $ .unwrap $ to-bookmark (to-writer db sid)
@@ -11125,11 +10495,10 @@
                           if (empty? error) | $ raise error
                     write-bookmark-node db bookmark $ cirru->tree op-data author op-time
                 (:err _error) db
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'pick-node $ %{} 'CodeEntry (:doc |)
+        'pick-node $ %{} 'CodeEntry
           :code $ quote $ defn pick-node (db op-data sid op-id op-time)
             let
                 user-id $ decode-map-as
@@ -11156,11 +10525,10 @@
                   app.util/path-assoc-3 :sessions sid :writer $ dissoc writer :picker-mode
                   app.util/path-update-3 :sessions sid :notifications $ push-info op-id op-time $ str "|picked " code
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
-        'picker-mode $ %{} 'CodeEntry (:doc |)
+        'picker-mode $ %{} 'CodeEntry
           :code $ quote $ defn picker-mode (db session-id op-id op-time)
             app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
               fn-type $ Fn (Option schema/WireValue)
@@ -11176,15 +10544,13 @@
                   match (to-bookmark writer)
                     (:some bookmark) (assoc writer-map :picker-mode bookmark)
                     (:none) writer-map
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'point-to $ %{} 'CodeEntry (:doc |)
+        'point-to $ %{} 'CodeEntry
           :code $ quote $ defn point-to (db op-data session-id op-id op-time) (app.util/path-assoc-4 db :sessions session-id :writer :pointer op-data)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'read-bookmark-entry $ %{} 'CodeEntry (:doc |)
+        'read-bookmark-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-bookmark-entry (db bookmark)
             let
                 file $ read-bookmark-file db bookmark
@@ -11192,29 +10558,25 @@
                 (:ns _namespace _focus) (:ns file)
                 (:def _namespace definition _focus)
                   .unwrap $ get (:defs file) definition
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CodeEntry)
-        'read-bookmark-expr $ %{} 'CodeEntry (:doc |)
+        'read-bookmark-expr $ %{} 'CodeEntry
           :code $ quote $ defn read-bookmark-expr (db bookmark)
             match (read-bookmark-node db bookmark)
               (app.schema/CirruExprShape expr) expr
               _ $ raise "|Expected Cirru expression node"
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CirruExprShape)
-        'read-bookmark-file $ %{} 'CodeEntry (:doc |)
+        'read-bookmark-file $ %{} 'CodeEntry
           :code $ quote $ defn read-bookmark-file (db bookmark)
             decode-map-as
               app.util/get-required-path db $ [] :files $ app.bookmark/get-namespace bookmark
               , app.schema/FileEntry
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/FileEntry) (:open :decode)
-        'read-bookmark-node $ %{} 'CodeEntry (:doc |)
+        'read-bookmark-node $ %{} 'CodeEntry
           :code $ quote $ defn read-bookmark-node (db bookmark)
             let
                 entry $ read-bookmark-entry db bookmark
                 root $ schema/read-node $ :code entry
               .unwrap $ schema/node-at-path root $ app.bookmark/get-focus bookmark
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CirruNode)
         'read-edit-bookmark $ %{} 'CodeEntry
           :doc "|Check anonymous wire :ns / :def targets, validate String payloads and construct a local bookmark with the existing empty focus path."
@@ -11227,9 +10589,8 @@
                   %bookmark :def (decode-map-as namespace String) (decode-map-as definition String) ([])
                 _ $ raise "|Unknown editor bookmark target"
               raise "|Expected editor bookmark target enum"
-          :examples $ []
           :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input) (:open :decode)
-        'remove-idx $ %{} 'CodeEntry (:doc |)
+        'remove-idx $ %{} 'CodeEntry
           :code $ quote $ defn remove-idx (db idx session-id op-id op-time)
             decode-map-as
               app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
@@ -11250,10 +10611,9 @@
                       dec pointer
                       , pointer
               Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) Number String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'save-files $ %{} 'CodeEntry (:doc |)
+        'save-files $ %{} 'CodeEntry
           :code $ quote $ defn save-files (db selected sid op-id op-time)
             let
                 files $ decode-map-as
@@ -11298,20 +10658,18 @@
                     push-info op-id op-time $ str author description
                     get session :notifications
                 dissoc :ir
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Option String) String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'select $ %{} 'CodeEntry (:doc |)
+        'select $ %{} 'CodeEntry
           :code $ quote $ defn select (db op-data session-id op-id op-time)
             let
                 bookmark $ read-edit-bookmark op-data
               -> db
                 app.util/path-update-3 :sessions session-id :writer $ push-bookmark bookmark false
                 app.util/path-assoc-3 :sessions session-id :router $ schema/RouterView :editor
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
-        'write-bookmark-entry $ %{} 'CodeEntry (:doc |)
+        'write-bookmark-entry $ %{} 'CodeEntry
           :code $ quote $ defn write-bookmark-entry (db bookmark entry)
             let
                 file $ read-bookmark-file db bookmark
@@ -11322,10 +10680,9 @@
               decode-map-as
                 app.util/path-assoc-2 db :files (app.bookmark/get-namespace bookmark) next-file
                 Map app.schema/WireValue app.schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark schema/CodeEntry
             -> $ Map schema/WireValue schema/WireValue
-        'write-bookmark-node $ %{} 'CodeEntry (:doc |)
+        'write-bookmark-node $ %{} 'CodeEntry
           :code $ quote $ defn write-bookmark-node (db bookmark node)
             let
                 entry $ read-bookmark-entry db bookmark
@@ -11334,81 +10691,68 @@
                   schema/read-expr $ :code entry
                   , path node
               write-bookmark-entry db bookmark $ assoc entry :code next-node
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark schema/CirruNode
             -> $ Map schema/WireValue schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.updater.writer
-          :require
-            app.util.stack :refer $ push-bookmark
-            app.util.list :refer $ dissoc-idx
-            app.schema :as schema
-            bisection-key.util :refer $ get-min-key get-max-key
-            app.bookmark :refer $ %bookmark Bookmark
-            app.util :refer $ bookmark->path to-writer to-bookmark push-info cirru->tree stringify-s-expr
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.updater.writer $ :require
+          app.util.stack :refer $ push-bookmark
+          app.util.list :refer $ dissoc-idx
+          app.schema :as schema
+          bisection-key.util :refer $ get-min-key get-max-key
+          app.bookmark :refer $ %bookmark Bookmark
+          app.util :refer $ bookmark->path to-writer to-bookmark push-info cirru->tree stringify-s-expr
     'app.util $ %{} 'FileEntry
       :defs $ {}
-        'DataPathSegment $ %{} 'CodeEntry (:doc |)
+        'DataPathSegment $ %{} 'CodeEntry
           :code $ quote $ defunion DataPathSegment Tag Number
-          :examples $ []
           :schema $ quote UnionDef
-        'ImportBinding $ %{} 'CodeEntry (:doc |)
+        'ImportBinding $ %{} 'CodeEntry
           :code $ quote $ defenum ImportBinding (:as String) (:refer String)
-          :examples $ []
           :schema $ quote EnumDef
-        'SymbolReference $ %{} 'CodeEntry (:doc |)
+        'SymbolReference $ %{} 'CodeEntry
           :code $ quote $ def SymbolReference
             defenum SymbolReference (:qualified String String) (:unqualified String)
-          :examples $ []
           :schema $ quote EnumDef
-        'as-wire-map $ %{} 'CodeEntry (:doc |)
+        'as-wire-map $ %{} 'CodeEntry
           :code $ quote $ defn as-wire-map (v)
             match v
               (Map m) m
               _ $ empty-wire-map
-          :examples $ []
           :schema $ quote $ Fn schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'bookmark->path $ %{} 'CodeEntry (:doc |)
+        'bookmark->path $ %{} 'CodeEntry
           :code $ quote $ defn bookmark->path (bookmark) (app.bookmark/to-path bookmark)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark
             -> $ List app.bookmark/PathSegment
-        'bookmark-full-str $ %{} 'CodeEntry (:doc |)
+        'bookmark-full-str $ %{} 'CodeEntry
           :code $ quote $ defn bookmark-full-str (bookmark)
             match bookmark
               (:def ns' def' f) (str ns' |/ def')
               (:ns ns' f) (str ns' |/)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark (-> String)
-        'cirru->tree $ %{} 'CodeEntry (:doc |)
+        'cirru->tree $ %{} 'CodeEntry
           :code $ quote $ defn cirru->tree (xs author timestamp)
             schema/syntax->node (normalize-cirru xs) author timestamp
-          :examples $ []
           :schema $ quote $ Fn Input String Number (-> schema/CirruNode) (:generics Input) (:features :io)
-        'empty-wire-list $ %{} 'CodeEntry (:doc |)
+        'empty-wire-list $ %{} 'CodeEntry
           :code $ quote $ defn empty-wire-list ()
             assert-type ([]) (List schema/WireValue)
-          :examples $ []
           :schema $ quote $ Fn
             -> $ List schema/WireValue
-        'empty-wire-map $ %{} 'CodeEntry (:doc |)
+        'empty-wire-map $ %{} 'CodeEntry
           :code $ quote $ defn empty-wire-map ()
             assert-type ({}) (Map schema/WireValue schema/WireValue)
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Map schema/WireValue schema/WireValue
-        'expr? $ %{} 'CodeEntry (:doc |)
+        'expr? $ %{} 'CodeEntry
           :code $ quote $ defn expr? (x)
             match (try-decode-map-as x schema/CirruExprShape)
               (:ok _) true
               (:err _) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input)
-        'find-first $ %{} 'CodeEntry (:doc |)
+        'find-first $ %{} 'CodeEntry
           :code $ quote $ defn find-first (f xs)
             find xs $ fn (x) (f x)
-          :examples $ []
           :schema $ quote $ Fn
             Fn T $ -> Bool
             List T
@@ -11420,28 +10764,24 @@
             match (path-get-list data path)
               (:some value) value
               (:none) (raise "|Required editor path unavailable")
-          :examples $ []
           :schema $ quote $ Fn schema/WireValue (List schema/WireValue) (-> schema/WireValue)
-        'hide-empty-fields $ %{} 'CodeEntry (:doc |)
+        'hide-empty-fields $ %{} 'CodeEntry
           :code $ quote $ defn hide-empty-fields (x)
             filter-map-kv x $ fn (k v)
               fn-type $ Fn K V $ -> (MapEntryDecision K V)
               if (nil? v) (MapEntryDecision :drop) (MapEntryDecision :keep k v)
-          :examples $ []
           :schema $ quote $ Fn (Map K V)
             -> $ Map K V
             :generics K V
             :open :reflect
-        'kinds $ %{} 'CodeEntry (:doc |)
+        'kinds $ %{} 'CodeEntry
           :code $ quote $ def kinds (#{} :ns :def)
-          :examples $ []
           :schema $ quote $ Set Tag
-        'leaf? $ %{} 'CodeEntry (:doc |)
+        'leaf? $ %{} 'CodeEntry
           :code $ quote $ defn leaf? (x)
             match (try-decode-map-as x schema/CirruLeafShape)
               (:ok _) true
               (:err _) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input)
         'normalize-cirru $ %{} 'CodeEntry
           :doc "|Checked legacy Cirru input boundary. Preserve quoted wrappers and recursively normalize valid String/List syntax; reject unsupported values instead of inserting nil nodes."
@@ -11449,7 +10789,6 @@
             if (cirru-quote? raw)
               normalize-legacy-cirru-data $ decode-map-as (&cirru-quote:to-list raw) schema/CirruSyntax
               normalize-legacy-cirru-data $ decode-map-as raw schema/CirruSyntax
-          :examples $ []
           :schema $ quote $ Fn Input (-> schema/CirruSyntax) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-quoted-syntax-boundary)
             :code $ quote $ do
@@ -11467,13 +10806,11 @@
               (String text) (assert-type text schema/CirruSyntax)
               (List items)
                 assert-type (map items normalize-legacy-cirru-data) schema/CirruSyntax
-          :examples $ []
           :schema $ quote $ Fn schema/CirruSyntax (-> schema/CirruSyntax)
-        'now! $ %{} 'CodeEntry (:doc |)
+        'now! $ %{} 'CodeEntry
           :code $ quote $ defn now! () (js-ffi.shared/now-ms)
-          :examples $ []
           :schema $ quote $ Fn (-> Number) (:features :js-ffi)
-        'parse-def $ %{} 'CodeEntry (:doc |)
+        'parse-def $ %{} 'CodeEntry
           :code $ quote $ defn parse-def (text)
             let
                 clean-text $ &str:replace text |@ |
@@ -11486,9 +10823,8 @@
                 let
                     dot $ .unwrap-or (str-find-index clean-text |.) -1
                   SymbolReference :unqualified $ if (&>= dot 0) (&str:slice clean-text 0 dot) clean-text
-          :examples $ []
           :schema $ quote $ Fn String (-> SymbolReference)
-        'parse-deps $ %{} 'CodeEntry (:doc |)
+        'parse-deps $ %{} 'CodeEntry
           :code $ quote $ defn parse-deps (form)
             match form
               (String _leaf) ({})
@@ -11519,11 +10855,10 @@
                                 (String _text) result
                                 (List rule)
                                   merge result $ parse-require rule
-          :examples $ []
           :schema $ quote $ Fn schema/CirruSyntax
             -> $ Map String ImportBinding
             :features :io
-        'parse-require $ %{} 'CodeEntry (:doc |)
+        'parse-require $ %{} 'CodeEntry
           :code $ quote $ defn parse-require (rule)
             let
                 first-item $ .unwrap $ first rule
@@ -11555,61 +10890,55 @@
                     text $ decode-map-as extra String
                   {} $ text $ ImportBinding :refer namespace
                 _ $ do (println "|Unknown referring:" piece) ({})
-          :examples $ []
           :schema $ quote $ Fn (List schema/CirruSyntax)
             -> $ Map String ImportBinding
             :features :io
-        'path-assoc $ %{} 'CodeEntry (:doc |)
+        'path-assoc $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc (data path value)
             decode-map-as
               path-assoc-any (decode-map-as data Dynamic) path value
               Map Tag Dynamic
-          :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) (List K) V
             -> $ Map Tag Dynamic
             :generics K V
             :open :decode
-        'path-assoc-2 $ %{} 'CodeEntry (:doc |)
+        'path-assoc-2 $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-2 (m k1 k2 v)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ assoc m1 k2 v
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-assoc-3 $ %{} 'CodeEntry (:doc |)
+        'path-assoc-3 $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-3 (m k1 k2 k3 v)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-assoc-2 m1 k2 k3 v
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-assoc-4 $ %{} 'CodeEntry (:doc |)
+        'path-assoc-4 $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-4 (m k1 k2 k3 k4 v)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-assoc-3 m1 k2 k3 k4 v
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-assoc-5 $ %{} 'CodeEntry (:doc |)
+        'path-assoc-5 $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-5 (m k1 k2 k3 k4 k5 v)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-assoc-4 m1 k2 k3 k4 k5 v
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-assoc-any $ %{} 'CodeEntry (:doc |)
+        'path-assoc-any $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-any (data path value)
             if (empty? path) (decode-map-as value Dynamic)
               let
@@ -11638,9 +10967,8 @@
                         decode-map-as ({}) Dynamic
                       next $ path-assoc-any cur more value
                     decode-map-as (assoc m k next) Dynamic
-          :examples $ []
           :schema $ quote $ Fn Dynamic (List K) V (-> Dynamic) (:generics K V) (:open :decode)
-        'path-assoc-list $ %{} 'CodeEntry (:doc |)
+        'path-assoc-list $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-list (m path value)
             if (empty? path) m $ let
                 k $ .unwrap $ first path
@@ -11651,10 +10979,9 @@
                       (:some x) (as-wire-map x)
                       (:none) (empty-wire-map)
                   assoc m k $ path-assoc-list sub more value
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue) schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-get $ %{} 'CodeEntry (:doc |)
+        'path-get $ %{} 'CodeEntry
           :code $ quote $ defn path-get (data path)
             loop
                 cur data
@@ -11680,20 +11007,18 @@
                           (:none) (Result :err |)
                         Result :err "|Expected number index for list"
                       Result :err "|Expected map or list along path"
-          :examples $ []
           :schema $ quote $ Fn Dynamic (List K)
             -> $ Result Dynamic String
             :generics K
             :open :decode
-        'path-get-1 $ %{} 'CodeEntry (:doc |)
+        'path-get-1 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-1 (m k1)
             match (get m k1)
               (:some v) (Result :ok v)
               (:none) (Result :err |)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue
             -> $ Result schema/WireValue String
-        'path-get-2 $ %{} 'CodeEntry (:doc |)
+        'path-get-2 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-2 (m k1 k2)
             match (get m k1)
               (:some v1)
@@ -11701,10 +11026,9 @@
                   (:some v2) (Result :ok v2)
                   (:none) (Result :err |)
               (:none) (Result :err |)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue
             -> $ Result schema/WireValue String
-        'path-get-3 $ %{} 'CodeEntry (:doc |)
+        'path-get-3 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-3 (m k1 k2 k3)
             match (path-get-2 m k1 k2)
               (:ok v2)
@@ -11712,10 +11036,9 @@
                   (:some v3) (Result :ok v3)
                   (:none) (Result :err |)
               (:err e) (Result :err e)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
             -> $ Result schema/WireValue String
-        'path-get-4 $ %{} 'CodeEntry (:doc |)
+        'path-get-4 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-4 (m k1 k2 k3 k4)
             match (path-get-3 m k1 k2 k3)
               (:ok v3)
@@ -11723,10 +11046,9 @@
                   (:some v4) (Result :ok v4)
                   (:none) (Result :err |)
               (:err e) (Result :err e)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Result schema/WireValue String
-        'path-get-5 $ %{} 'CodeEntry (:doc |)
+        'path-get-5 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-5 (m k1 k2 k3 k4 k5)
             match (path-get-4 m k1 k2 k3 k4)
               (:ok v4)
@@ -11734,10 +11056,9 @@
                   (:some v5) (Result :ok v5)
                   (:none) (Result :err |)
               (:err e) (Result :err e)
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Result schema/WireValue String
-        'path-get-list $ %{} 'CodeEntry (:doc |)
+        'path-get-list $ %{} 'CodeEntry
           :code $ quote $ defn path-get-list (data path)
             loop
                 cur data
@@ -11748,21 +11069,19 @@
                   (:some next)
                     recur next $ rest rem
                   (:none) None
-          :examples $ []
           :schema $ quote $ Fn schema/WireValue (List schema/WireValue)
             -> $ Option schema/WireValue
-        'path-update $ %{} 'CodeEntry (:doc |)
+        'path-update $ %{} 'CodeEntry
           :code $ quote $ defn path-update (data path f)
             decode-map-as
               path-update-any (decode-map-as data Dynamic) path f
               Map Tag Dynamic
-          :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) (List K)
             Fn (Option Dynamic) (-> R) (:open :decode)
             -> $ Map Tag Dynamic
             :generics K R
             :open :decode
-        'path-update-2 $ %{} 'CodeEntry (:doc |)
+        'path-update-2 $ %{} 'CodeEntry
           :code $ quote $ defn path-update-2 (m k1 k2 f)
             let
                 m1 $ match (get m k1)
@@ -11770,44 +11089,40 @@
                   (:none) (empty-wire-map)
                 cur $ get m1 k2
               assoc m k1 $ assoc m1 k2 $ f cur
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue
             Fn (Option schema/WireValue) (-> schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
-        'path-update-3 $ %{} 'CodeEntry (:doc |)
+        'path-update-3 $ %{} 'CodeEntry
           :code $ quote $ defn path-update-3 (m k1 k2 k3 f)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-update-2 m1 k2 k3 f
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue
             Fn (Option schema/WireValue) (-> schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
-        'path-update-4 $ %{} 'CodeEntry (:doc |)
+        'path-update-4 $ %{} 'CodeEntry
           :code $ quote $ defn path-update-4 (m k1 k2 k3 k4 f)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-update-3 m1 k2 k3 k4 f
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             Fn (Option schema/WireValue) (-> schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
-        'path-update-5 $ %{} 'CodeEntry (:doc |)
+        'path-update-5 $ %{} 'CodeEntry
           :code $ quote $ defn path-update-5 (m k1 k2 k3 k4 k5 f)
             let
                 m1 $ match (get m k1)
                   (:some x) (as-wire-map x)
                   (:none) (empty-wire-map)
               assoc m k1 $ path-update-4 m1 k2 k3 k4 k5 f
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             Fn (Option schema/WireValue) (-> schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
-        'path-update-any $ %{} 'CodeEntry (:doc |)
+        'path-update-any $ %{} 'CodeEntry
           :code $ quote $ defn path-update-any (data path f)
             if (empty? path)
               decode-map-as
@@ -11831,23 +11146,20 @@
                         decode-map-as ({}) Dynamic
                       next $ path-update-any cur more f
                     decode-map-as (assoc m k next) Dynamic
-          :examples $ []
           :schema $ quote $ Fn Dynamic (List K)
             Fn (Option Dynamic) (-> R) (:open :decode)
             -> Dynamic
             :generics K R
             :open :decode
-        'prepend-data $ %{} 'CodeEntry (:doc |)
+        'prepend-data $ %{} 'CodeEntry
           :code $ quote $ defn prepend-data (x) ([] :data x)
-          :examples $ []
           :schema $ quote $ Fn Number
             -> $ List DataPathSegment
-        'push-info $ %{} 'CodeEntry (:doc |)
+        'push-info $ %{} 'CodeEntry
           :code $ quote $ defn push-info (op-id op-time text) (push-notification :info op-id op-time text)
-          :examples $ []
           :schema $ quote $ Fn String Number String
             -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
-        'push-notification $ %{} 'CodeEntry (:doc |)
+        'push-notification $ %{} 'CodeEntry
           :code $ quote $ defn push-notification (kind op-id op-time text)
             fn (xs)
               fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
@@ -11858,15 +11170,13 @@
                     (:none) (empty-wire-list)
                   entry $ -> (empty-wire-map) (assoc :id op-id) (assoc :kind kind) (assoc :text text) (assoc :time op-time)
                 assert-type (conj cur entry) schema/WireValue
-          :examples $ []
           :schema $ quote $ Fn Tag String Number String
             -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
-        'push-warning $ %{} 'CodeEntry (:doc |)
+        'push-warning $ %{} 'CodeEntry
           :code $ quote $ defn push-warning (op-id op-time text) (push-notification :warning op-id op-time text)
-          :examples $ []
           :schema $ quote $ Fn String Number String
             -> $ Fn (Option schema/WireValue) (-> schema/WireValue)
-        'stringify-s-expr $ %{} 'CodeEntry (:doc |)
+        'stringify-s-expr $ %{} 'CodeEntry
           :code $ quote $ defn stringify-s-expr (x)
             match x
               (String text)
@@ -11875,7 +11185,6 @@
                 str "|("
                   join-string (map xs stringify-s-expr) "| "
                   , "|)"
-          :examples $ []
           :schema $ quote $ Fn schema/CirruSyntax (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |recursive-syntax-rendering)
             :code $ quote $ do
@@ -11883,7 +11192,7 @@
               assert= "|(f (g 中文) 🐈)" $ stringify-s-expr $ [] |f ([] |g "|中文") "|🐈"
               assert= "|()" $ stringify-s-expr $ []
             :tags $ #{} :unit
-        'to-bookmark $ %{} 'CodeEntry (:doc |)
+        'to-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn to-bookmark (writer)
             match writer
               (:none) None
@@ -11898,7 +11207,6 @@
                       (:some p) (decode-map-as p 'Number)
                       (:none) 0
                   nth stack pointer
-          :examples $ []
           :schema $ quote $ Fn (Option V)
             -> $ Option app.bookmark/%bookmark
             :generics V
@@ -11920,21 +11228,18 @@
                 Some $ as-wire-map value
               (:err error)
                 if (empty? error) None $ raise error
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String
             -> $ Option $ Map schema/WireValue schema/WireValue
-        'tree->cirru $ %{} 'CodeEntry (:doc |)
+        'tree->cirru $ %{} 'CodeEntry
           :code $ quote $ defn tree->cirru (x) (schema/node->syntax x)
-          :examples $ []
           :schema $ quote $ Fn schema/CirruNode (-> schema/CirruSyntax)
-        'update-in-existing $ %{} 'CodeEntry (:doc |)
+        'update-in-existing $ %{} 'CodeEntry
           :code $ quote $ defn update-in-existing (data path f)
             path-assoc-list data path $ f $ get-required-path data path
-          :examples $ []
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue)
             Fn schema/WireValue $ -> schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'wire-get $ %{} 'CodeEntry (:doc |)
+        'wire-get $ %{} 'CodeEntry
           :code $ quote $ defn wire-get (v k)
             match v
               (Map m) (get m k)
@@ -11943,52 +11248,45 @@
                   (Number i) (get xs i)
                   _ None
               _ None
-          :examples $ []
           :schema $ quote $ Fn schema/WireValue schema/WireValue
             -> $ Option schema/WireValue
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util
-          :require (app.schema :as schema) (bisection-key.core :as bisection)
-            app.bookmark :refer $ Bookmark
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util $ :require (app.schema :as schema) (bisection-key.core :as bisection)
+          app.bookmark :refer $ Bookmark
     'app.util.compile $ %{} 'FileEntry
       :defs $ {}
-        'CryptoModuleHost $ %{} 'CodeEntry (:doc |)
+        'CryptoModuleHost $ %{} 'CodeEntry
           :code $ quote $ deftrait CryptoModuleHost
             .create-hash $ Fn app.util.compile/CryptoModuleHost String $ -> app.util.compile/HashHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
             :names $ {} $ :create-hash |createHash
           :schema $ quote Trait
-        'HashHost $ %{} 'CodeEntry (:doc |)
+        'HashHost $ %{} 'CodeEntry
           :code $ quote $ deftrait HashHost
             .update $ Fn app.util.compile/HashHost String $ -> app.util.compile/HashHost
             .digest $ Fn app.util.compile/HashHost String $ -> String
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
-        'md5 $ %{} 'CodeEntry (:doc |)
+        'md5 $ %{} 'CodeEntry
           :code $ quote $ defn md5 (s)
             let
                 host $ js-cast crypto 'app.util.compile/CryptoModuleHost
                 digest-state $ host .create-hash |md5
                 updated $ digest-state .update s
               updated .digest |hex
-          :examples $ []
           :schema $ quote $ Fn String (-> String) (:features :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.compile
-          :require $ |crypto :default crypto
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.compile $ :require (|crypto :default crypto)
     'app.util.detect $ %{} 'FileEntry
       :defs $ {}
-        'ServerHost $ %{} 'CodeEntry (:doc |)
+        'ServerHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ServerHost
             .once $ Fn app.util.detect/ServerHost String Dynamic $ -> app.util.detect/ServerHost
             .listen $ Fn app.util.detect/ServerHost Number String $ -> app.util.detect/ServerHost
             .close $ Fn app.util.detect/ServerHost $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
-        'port-taken? $ %{} 'CodeEntry (:doc |)
+        'port-taken? $ %{} 'CodeEntry
           :code $ quote $ defn port-taken? (port next-fn)
             let
                 create-server $ js-cast net/createServer $ Fn (-> app.util.detect/ServerHost)
@@ -12011,25 +11309,22 @@
                   next-fn None false
                 tester .close
               tester .listen port |0.0.0.0
-          :examples $ []
           :schema $ quote $ Fn Number
             Fn (Option shared/JsError) Bool $ -> Unit
             -> ServerHost
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.detect
-          :require (|net :as net) (js-ffi.shared :as shared)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.detect $ :require (|net :as net) (js-ffi.shared :as shared)
     'app.util.dom $ %{} 'FileEntry
       :defs $ {}
-        'ClipboardHost $ %{} 'CodeEntry (:doc |)
+        'ClipboardHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ClipboardHost
             .write-text $ Fn app.util.dom/ClipboardHost String $ -> app.util.dom/ClipboardPromiseHost
             .read-text $ Fn app.util.dom/ClipboardHost $ -> app.util.dom/ClipboardPromiseHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:read-text |readText) (:write-text |writeText)
           :schema $ quote Trait
-        'ClipboardPromiseHost $ %{} 'CodeEntry (:doc |)
+        'ClipboardPromiseHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ClipboardPromiseHost
             .then-text $ Fn app.util.dom/ClipboardPromiseHost
               Fn String $ -> Unit
@@ -12040,16 +11335,14 @@
             .then-value $ Fn app.util.dom/ClipboardPromiseHost
               Fn JsObject $ -> Unit
               -> app.util.dom/ClipboardPromiseHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
             :names $ {} (:catch-error |catch) (:then-text |then) (:then-value |then)
           :schema $ quote Trait
-        'NavigatorHost $ %{} 'CodeEntry (:doc |)
+        'NavigatorHost $ %{} 'CodeEntry
           :code $ quote $ deftrait NavigatorHost (:clipboard 'app.util.dom/ClipboardHost)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
-        'copy-silently! $ %{} 'CodeEntry (:doc |)
+        'copy-silently! $ %{} 'CodeEntry
           :code $ quote $ defn copy-silently! (x)
             let
                 navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
@@ -12064,9 +11357,8 @@
                 js/console.error "|Failed to copy:" error
                 , &unit
               , &unit
-          :examples $ []
           :schema $ quote $ Fn String (-> Unit) (:features :io :js-ffi)
-        'do-copy-logics! $ %{} 'CodeEntry (:doc |)
+        'do-copy-logics! $ %{} 'CodeEntry
           :code $ quote $ defn do-copy-logics! (d! x message)
             let
                 navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
@@ -12083,20 +11375,18 @@
                   assert-type (str "|Failed to copy! " error) app.schema/WireValue
                 , &unit
               , &unit
-          :examples $ []
           :schema $ quote $ Fn
             Fn *dispatch-op (-> Unit) (:features :io :state)
             , String String (-> Unit) (:features :io :js-ffi :state)
-        'focus! $ %{} 'CodeEntry (:doc |)
+        'focus! $ %{} 'CodeEntry
           :code $ quote $ defn focus! ()
             js-ffi.browser/request-animation-frame! $ fn (timestamp)
               match (js-ffi.browser/query-selector |.cirru-focused)
                 (:some target) (js-ffi.browser/element-focus! target)
                 (:none) (println "|[Editor] .cirru-focused not found")
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi)
-        'focus-search! $ %{} 'CodeEntry (:doc |)
+        'focus-search! $ %{} 'CodeEntry
           :code $ quote $ defn focus-search! ()
             js/setTimeout
               fn () $ match (js-ffi.browser/query-selector |.search-input)
@@ -12104,22 +11394,19 @@
                 (:none) &unit
               , 200
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi)
-        'prevent-default! $ %{} 'CodeEntry (:doc |)
+        'prevent-default! $ %{} 'CodeEntry
           :code $ quote $ defn prevent-default! (event) (.prevent-default! event) &unit
-          :examples $ []
           :schema $ quote $ Fn dom/DomEvent (-> Unit) (:features :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.dom
-          :require
-            respo.core :refer $ style
-            respo.dom :as dom
-            respo.render.html :refer $ style->html
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.dom $ :require
+          respo.core :refer $ style
+          respo.dom :as dom
+          respo.render.html :refer $ style->html
+          app.schema :as app-schema
     'app.util.env $ %{} 'FileEntry
       :defs $ {}
-        'check-version! $ %{} 'CodeEntry (:doc |)
+        'check-version! $ %{} 'CodeEntry
           :code $ quote $ defn check-version! ()
             let
                 directory $ path/dirname $ url/fileURLToPath js/import.meta.url
@@ -12144,15 +11431,13 @@
                   eprintln $ .yellow color $ str "|Failed to request version: " (:message detail)
                 , &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi)
-        'get-cli-configs! $ %{} 'CodeEntry (:doc |)
+        'get-cli-configs! $ %{} 'CodeEntry
           :code $ quote $ defn get-cli-configs! ()
             {} $ :op $ node/env-or |op |
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Map Tag String
-        'pick-http-port! $ %{} 'CodeEntry (:doc |)
+        'pick-http-port! $ %{} 'CodeEntry
           :code $ quote $ defn pick-http-port! (port next-fn)
             port-taken? port $ fn (err taken?)
               if (err .some?)
@@ -12163,12 +11448,11 @@
                     pick-http-port! (inc port) next-fn
                   next-fn port
               , &unit
-          :examples $ []
           :schema $ quote $ Fn Number
             Fn Number $ -> Unit
             -> app.util.detect/ServerHost
             :features :io :js-ffi
-        'pick-port! $ %{} 'CodeEntry (:doc |)
+        'pick-port! $ %{} 'CodeEntry
           :code $ quote $ defn pick-port! (port next-fn)
             port-taken? port $ fn (err taken?)
               if (err .some?)
@@ -12181,28 +11465,25 @@
                     println $ str |port: port |ok-edit-on: $ str |http://editor.calcit-lang.org?port= port
                     next-fn port
               , &unit
-          :examples $ []
           :schema $ quote $ Fn Number
             Fn Number $ -> Unit
             -> app.util.detect/ServerHost
             :features :io :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.env
-          :require (|chalk :default chalk)
-            app.util.detect :refer $ port-taken?
-            |latest-version :default latest-version
-            |path :as path
-            |url :as url
-            |fs :as fs
-            js-ffi.node :as node
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.env $ :require (|chalk :default chalk)
+          app.util.detect :refer $ port-taken?
+          |latest-version :default latest-version
+          |path :as path
+          |url :as url
+          |fs :as fs
+          js-ffi.node :as node
     'app.util.list $ %{} 'FileEntry
       :defs $ {}
-        'cirru-form? $ %{} 'CodeEntry (:doc |)
+        'cirru-form? $ %{} 'CodeEntry
           :code $ quote $ defn cirru-form? (x)
             if (string? x) true $ if (list? x) (every? x cirru-form?) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
-        'compare-entry $ %{} 'CodeEntry (:doc |)
+        'compare-entry $ %{} 'CodeEntry
           :code $ quote $ defn compare-entry (new-x old-x)
             match new-x
               (:none)
@@ -12214,10 +11495,9 @@
                   (:none) :add
                   (:some old-value)
                     if (= old-value new-value) :same :changed
-          :examples $ []
           :schema $ quote $ Fn (Option T) (Option T) (-> Tag) (:generics T)
             :where $ T Eq
-        'dissoc-idx $ %{} 'CodeEntry (:doc |)
+        'dissoc-idx $ %{} 'CodeEntry
           :code $ quote $ defn dissoc-idx (xs idx)
             if
               or (< idx 0)
@@ -12230,15 +11510,14 @@
                 butlast xs
               true $ concat (take xs idx)
                 drop xs $ inc idx
-          :examples $ []
           :schema $ quote $ Fn (List T) Number
             -> $ List T
             :generics T
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.list
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.list
     'app.util.shortcuts $ %{} 'FileEntry
       :defs $ {}
-        'on-paste! $ %{} 'CodeEntry (:doc |)
+        'on-paste! $ %{} 'CodeEntry
           :code $ quote $ defn on-paste! (d!)
             let
                 navigator $ js-cast js/navigator 'app.util.dom/NavigatorHost
@@ -12261,12 +11540,11 @@
                 d! $ app.schema/DispatchOp :notify/push-message $ [] (assert-type :error app.schema/WireValue) (assert-type "|Failed to paste!" app.schema/WireValue)
                 , &unit
               , &unit
-          :examples $ []
           :schema $ quote $ Fn
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
-        'on-window-keydown $ %{} 'CodeEntry (:doc |)
+        'on-window-keydown $ %{} 'CodeEntry
           :code $ quote $ defn on-window-keydown (keyboard dispatch!)
             let
                 meta? $ or (.-meta-key? keyboard) (.-ctrl-key? keyboard)
@@ -12297,20 +11575,18 @@
                   dispatch! $ app.schema/DispatchOp :writer/picker-mode
                 true nil
             , &unit
-          :examples $ []
           :schema $ quote $ Fn js-ffi.browser/KeyboardEventHost
             Fn *dispatch-op (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.shortcuts
-          :require (app.keycode :as keycode)
-            app.util.dom :refer $ focus-search!
-            app.util :refer $ normalize-cirru
-            app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.shortcuts $ :require (app.keycode :as keycode)
+          app.util.dom :refer $ focus-search!
+          app.util :refer $ normalize-cirru
+          app.schema :as app-schema
     'app.util.stack $ %{} 'FileEntry
       :defs $ {}
-        '=bookmark? $ %{} 'CodeEntry (:doc |)
+        '=bookmark? $ %{} 'CodeEntry
           :code $ quote $ defn =bookmark? (a b)
             match a
               (:def a-ns a-def a-f)
@@ -12322,18 +11598,16 @@
                 match b
                   (:def b-ns b-def b-f) false
                   (:ns b-ns b-f) (= a-ns b-ns)
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark app.bookmark/%bookmark (-> Bool)
-        'index-of-bookmark $ %{} 'CodeEntry (:doc |)
+        'index-of-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn index-of-bookmark (stack bookmark idx)
             if (empty? stack) -1 $ let
                 first-bookmark $ assert-type
                   .unwrap $ first stack
                   , 'app.bookmark/%bookmark
               if (=bookmark? bookmark first-bookmark) idx $ recur (rest stack) bookmark $ inc idx
-          :examples $ []
           :schema $ quote $ Fn (List app.bookmark/%bookmark) app.bookmark/%bookmark Number (-> Number)
-        'push-bookmark $ %{} 'CodeEntry (:doc |)
+        'push-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn push-bookmark (bookmark forced?)
             fn (writer)
               fn-type $ Fn (Option app.schema/WireValue) (-> app.schema/WireValue)
@@ -12369,9 +11643,7 @@
                     -> writer-fields (assoc :stack wstack)
                       assoc :pointer $ if (empty? stack) 0 $ inc pointer
                   -> writer-fields $ assoc :pointer idx
-          :examples $ []
           :schema $ quote $ Fn app.bookmark/%bookmark Bool
             -> $ Fn (Option app.schema/WireValue) (-> app.schema/WireValue)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util.stack
-          :require $ app.schema :as app-schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util.stack $ :require (app.schema :as app-schema)
