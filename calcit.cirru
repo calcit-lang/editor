@@ -9,6 +9,7 @@
       :type-slots $ {} $ :dispatch-op 'app.schema/DispatchOp
     :default $ {} (:init-fn 'app.server/main!) (:mode :js) (:reload-fn 'app.server/reload!) (:target :node)
       :modules $ [] |recollect/ |cumulo-util.calcit/ |ws-edn.calcit/ |bisection-key/ |respo-markdown.calcit/ |js-ffi/
+      :type-slots $ {} $ :dispatch-op 'app.schema/DispatchOp
   :files $ {}
     'app.bookmark $ %{} 'FileEntry
       :defs $ {}
@@ -124,18 +125,8 @@
           :schema $ quote $ Fn app.bookmark/%bookmark (-> String)
         'read-bookmark $ %{} 'CodeEntry
           :doc "|Checked wire recovery: treat incoming enum names/origins as data, check exact ns/def payload arity plus String fields and String focus paths, then construct the local %bookmark. This restores local methods without trusting serialized nominal identity."
-          :code $ quote $ defn read-bookmark (raw)
-            if (enum? raw)
-              match raw
-                (:ns namespace focus)
-                  %bookmark :ns (decode-map-as namespace 'String)
-                    decode-map-as focus $ List String
-                (:def namespace definition focus)
-                  %bookmark :def (decode-map-as namespace 'String) (decode-map-as definition 'String)
-                    decode-map-as focus $ List String
-                _ $ raise |Unknown-bookmark-wire-variant
-              raise |Expected-bookmark-wire-enum
-          :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input) (:open :decode)
+          :code $ quote $ defn read-bookmark (raw) (decode-map-as raw app.bookmark/%bookmark)
+          :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input)
         'read-bookmarks $ %{} 'CodeEntry
           :doc "|Check the incoming list once and recover each bookmark through read-bookmark; keep the existing wire shape while returning a closed local bookmark list."
           :code $ quote $ defn read-bookmarks (raw)
@@ -156,17 +147,10 @@
             :tags $ #{} :unit
         'read-optional-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn read-optional-bookmark (raw)
-            if (enum? raw)
-              match raw
-                (:some bookmark)
-                  Some $ read-bookmark bookmark
-                (:none) None
-                _ $ raise |Expected-optional-bookmark
-              raise |Expected-optional-bookmark
+            decode-map-as raw $ Option app.bookmark/%bookmark
           :schema $ quote $ Fn Input
             -> $ Option app.bookmark/%bookmark
             :generics Input
-            :open :decode
         'to-path $ %{} 'CodeEntry
           :code $ quote $ defn to-path (bookmark) (.to-path bookmark)
           :schema $ quote $ Fn app.bookmark/%bookmark
@@ -296,9 +280,26 @@
           :schema $ quote $ Fn schema/DispatchOp (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'editor-route? $ %{} 'CodeEntry
           :code $ quote $ defn editor-route? (router)
-            and (enum? router)
-              = :editor $ decode-map-as (&enum:nth router 0) Tag
-          :schema $ quote $ Fn Raw (-> Bool) (:generics Raw) (:open :decode)
+            match (try-decode-map-as router schema/RouterPayload)
+              (:ok payload)
+                match payload
+                  (:editor _data) true
+                  _ false
+              (:err _e)
+                match (try-decode-map-as router schema/RouterView)
+                  (:ok view)
+                    match view
+                      (:editor) true
+                      _ false
+                  (:err _e2) false
+          :schema $ quote $ Fn Raw (-> Bool) (:generics Raw)
+          :tests $ [] $ %{} 'TestEntry (:name |router-view-and-payload)
+            :code $ quote $ do
+              assert= true $ editor-route? $ schema/RouterView :editor
+              assert= true $ editor-route? $ schema/RouterPayload :editor |data
+              assert= false $ editor-route? $ schema/RouterView :files
+              assert= false $ editor-route? :invalid
+            :tags $ #{} :unit
         'heartbeat! $ %{} 'CodeEntry
           :code $ quote $ defn heartbeat! ()
             js/setTimeout
@@ -534,49 +535,74 @@
         'read-ui-state-op $ %{} 'CodeEntry
           :doc "|Adapt the anonymous state events still emitted by Respo plugins."
           :code $ quote $ defn read-ui-state-op (op)
-            if (enum? op)
-              if
-                = (enum-definition op) (Some UiStateOp)
-                Some $ decode-map-as op 'app.client-updater/UiStateOp
-                match op
-                  (:states cursor value)
-                    Some $ UiStateOp :states
-                      decode-map-as cursor $ List respo.schema/CoordKey
-                      decode-map-as value app.schema/WireValue
-                  (:states-merge cursor initial changes)
-                    Some $ UiStateOp :states-merge
-                      decode-map-as cursor $ List respo.schema/CoordKey
-                      decode-map-as initial app.schema/WireValue
-                      decode-map-as changes $ Map Tag app.schema/WireValue
-                  (:states/clear)
-                    Some $ UiStateOp :states/clear
-                  (:manual-state/abstract)
-                    Some $ UiStateOp :manual-state/abstract
-                  (:manual-state/draft-box)
-                    Some $ UiStateOp :manual-state/draft-box
-                  _ None
-              , None
+            match (try-decode-map-as op app.client-updater/UiStateOp)
+              (:ok action) (Some action)
+              (:err _e)
+                match (try-decode-map-as op app.schema/DispatchOp)
+                  (:ok dispatch-op)
+                    match dispatch-op
+                      (:states cursor value)
+                        Some $ UiStateOp :states
+                          decode-map-as cursor $ List respo.schema/CoordKey
+                          , value
+                      (:states-merge cursor initial changes)
+                        Some $ UiStateOp :states-merge
+                          decode-map-as cursor $ List respo.schema/CoordKey
+                          , initial changes
+                      (:states/clear)
+                        Some $ UiStateOp :states/clear
+                      (:manual-state/abstract)
+                        Some $ UiStateOp :manual-state/abstract
+                      (:manual-state/draft-box)
+                        Some $ UiStateOp :manual-state/draft-box
+                      _ None
+                  (:err _e2)
+                    match (try-decode-map-as op alerts-schema/Op)
+                      (:ok alerts-op)
+                        match alerts-op
+                          (:states cursor payload)
+                            Some $ UiStateOp :states cursor $ decode-map-as payload app.schema/WireValue
+                          _ None
+                      (:err _e3)
+                        match (try-decode-map-as op message-schema/Op)
+                          (:ok message-op)
+                            match message-op
+                              (:states cursor payload)
+                                Some $ UiStateOp :states cursor $ decode-map-as payload app.schema/WireValue
+                              _ None
+                          (:err _e4) None
           :schema $ quote $ Fn Input
             -> $ Option UiStateOp
             :generics Input
-            :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |typed-state-and-legacy-plugin)
-            :code $ quote $ let
-                cursor $ [] :panel 2
-                action $ UiStateOp :states cursor $ {} (:keep? false) (:text |old)
-                updated $ apply-ui-state ({}) action
-                merged $ apply-ui-state updated $ UiStateOp :states-merge cursor ({})
-                  {} $ :text |next
-              assert= (Some action) (read-ui-state-op action)
-              assert= (Some action)
-                read-ui-state-op $ app.schema/DispatchOp :states cursor $ {} (:keep? false) (:text |old)
-              assert=
-                Result :ok $ {} (:keep? false) (:text |next)
-                app.util/path-get-3 merged :panel 2 :data
-              assert= None $ read-ui-state-op $ app.schema/DispatchOp :writer/finish
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |typed-state-and-legacy-plugin)
+              :code $ quote $ let
+                  cursor $ [] :panel 2
+                  action $ UiStateOp :states cursor $ {} (:keep? false) (:text |old)
+                  updated $ apply-ui-state ({}) action
+                  merged $ apply-ui-state updated $ UiStateOp :states-merge cursor ({})
+                    {} $ :text |next
+                assert= (Some action) (read-ui-state-op action)
+                assert= (Some action)
+                  read-ui-state-op $ app.schema/DispatchOp :states cursor $ {} (:keep? false) (:text |old)
+                assert=
+                  Result :ok $ {} (:keep? false) (:text |next)
+                  app.util/path-get-3 merged :panel 2 :data
+                assert= None $ read-ui-state-op $ app.schema/DispatchOp :writer/finish
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |plugin-alerts-and-message-ops)
+              :code $ quote $ let
+                  cursor $ [] :modal 1
+                assert=
+                  Some $ UiStateOp :states cursor |hello
+                  read-ui-state-op $ alerts-schema/Op :states cursor |hello
+                assert=
+                  Some $ UiStateOp :states cursor |notice
+                  read-ui-state-op $ message-schema/Op :states cursor |notice
+                assert= None $ read-ui-state-op :not-an-enum
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.client-updater $ :require (app.util :as app-util) (app.schema :as app-schema)
+        quote $ ns app.client-updater $ :require (app.util :as app-util) (app.schema :as app-schema) (respo-alerts.schema :as alerts-schema) (respo-message.schema :as message-schema)
     'app.client-util $ %{} 'FileEntry
       :defs $ {}
         'UrlParseResultHost $ %{} 'CodeEntry
@@ -2134,19 +2160,6 @@
           app.schema :as app-schema
     'app.comp.graph $ %{} 'FileEntry
       :defs $ {}
-        'GraphElementHost $ %{} 'CodeEntry
-          :code $ quote $ deftrait GraphElementHost (:style 'app.comp.graph/GraphStyleHost)
-            .query-selector $ Fn app.comp.graph/GraphElementHost String $ -> (JsNullish app.comp.graph/GraphElementHost)
-            .scroll-into-view $ Fn app.comp.graph/GraphElementHost $ -> Unit
-          :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
-            :names $ {} (:query-selector |querySelector) (:scroll-into-view |scrollIntoView)
-          :schema $ quote Trait
-        'GraphStyleHost $ %{} 'CodeEntry
-          :code $ quote $ deftrait GraphStyleHost (:opacity 'String) (:background-color 'String) (:padding 'String) (:transition-duration 'String)
-          :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
-            :names $ {} (:background-color |backgroundColor) (:transition-duration |transitionDuration)
-            :writable $ #{} :background-color :opacity :padding :transition-duration
-          :schema $ quote Trait
         'comp-deps-graph $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-deps-graph (states pkg configs entries deps-dict writer)
             let
@@ -2335,22 +2348,19 @@
                       match
                         try-js $ let
                             id $ str |# $ gen-def-id the-ns the-def
-                            host-el $ js-cast el 'app.comp.graph/GraphElementHost
-                            target-opt $ js-nullish->option $ .query-selector host-el id
+                            host-el $ browser/element-host el
+                            target-opt $ browser/element-query-selector host-el id
                           match target-opt
                             (:some target)
-                              do (.scroll-into-view target)
-                                let
-                                    s $ .-style target
-                                  -> s .-opacity $ calcit.js/set! |1
-                                  -> s .-background-color $ calcit.js/set! $ hsl 0 0 100 0.4
-                                  -> s .-padding $ calcit.js/set! "|0px 8px"
-                                  js/setTimeout
-                                    fn ()
-                                      -> s .-background-color $ calcit.js/set! $ hsl 0 0 100 0
-                                      -> s .-transition-duration $ calcit.js/set! |1000ms
-                                    , 100
-                                  , &unit
+                              do (browser/element-scroll-into-view! target) (browser/element-set-style! target |opacity |1)
+                                browser/element-set-style! target |backgroundColor $ hsl 0 0 100 0.4
+                                browser/element-set-style! target |padding "|0px 8px"
+                                browser/set-timeout!
+                                  fn ()
+                                    browser/element-set-style! target |backgroundColor $ hsl 0 0 100 0
+                                    browser/element-set-style! target |transitionDuration |1000ms
+                                  , 100
+                                , &unit
                             (:none)
                               do (js/console.warn "|found no target for:" id) &unit
                         (:ok _) &unit
@@ -2441,6 +2451,7 @@
           app.config :refer $ dev?
           respo-alerts.core :refer $ use-alert use-prompt use-confirm use-modal-menu
           app.schema :as app-schema
+          js-ffi.browser :as browser
     'app.comp.header $ %{} 'FileEntry
       :defs $ {}
         'comp-header $ %{} 'CodeEntry
@@ -5255,9 +5266,9 @@
             let
                 context $ ctx
               calcit.js/set! (.-font context) (str font-size "|px " font-family)
-              decode-map-as
-                .-width $ .measure-text context content
-                , 'Number
+              let
+                  metrics $ .measure-text context content
+                metrics :width
           :schema $ quote $ Fn String Number String (-> Number) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.polyfill
@@ -5911,15 +5922,27 @@
             :generics Input
         'optional-legacy-value $ %{} 'CodeEntry
           :code $ quote $ defn optional-legacy-value (raw)
-            if (nil? raw) None $ Some raw
+            match
+              try-decode-map-as raw $ Option app.schema/WireValue
+              (:ok opt)
+                match opt
+                  (:none) None
+                  (:some _inner) (Some raw)
+              (:err _e) (Some raw)
           :schema $ quote $ Fn T
             -> $ Option T
             :generics T
-            :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-and-false)
-            :code $ quote $ do
-              assert= (Some false) (optional-legacy-value false)
-              assert= (Some |value) (optional-legacy-value |value)
+          :tests $ []
+            %{} 'TestEntry (:name |legacy-nil-and-false)
+              :code $ quote $ do
+                assert= (Some false) (optional-legacy-value false)
+                assert= (Some |value) (optional-legacy-value |value)
+            %{} 'TestEntry (:name |none-and-present-values)
+              :code $ quote $ do
+                assert= None $ optional-legacy-value None
+                assert= (Some false) (optional-legacy-value false)
+                assert= (Some |value) (optional-legacy-value |value)
+              :tags $ #{} :unit
         'page-data $ %{} 'CodeEntry
           :code $ quote $ def page-data
             let
@@ -6080,17 +6103,18 @@
             :generics Raw
         'read-optional-file-entry $ %{} 'CodeEntry
           :code $ quote $ defn read-optional-file-entry (raw)
-            if (enum? raw)
-              match raw
-                (:some file)
-                  Some $ read-file-entry file
-                (:none) None
-                _ $ raise |Expected-optional-file-entry
-              raise |Expected-optional-file-entry
+            match
+              try-decode-map-as raw $ Option app.schema/FileEntry
+              (:ok opt) opt
+              (:err _e)
+                match
+                  decode-map-as raw $ Option app.schema/WireValue
+                  (:some file)
+                    Some $ read-file-entry file
+                  (:none) None
           :schema $ quote $ Fn Raw
             -> $ Option FileEntry
             :generics Raw
-            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |optional-file-wire-restores-local-model)
             :code $ quote $ let
                 entry $ CodeEntry :doc |fixture :code
@@ -6122,17 +6146,10 @@
             :generics T
         'read-source-option $ %{} 'CodeEntry
           :code $ quote $ defn read-source-option (raw)
-            if (enum? raw)
-              match raw
-                (:none) None
-                (:some view)
-                  Some $ decode-map-as view 'String
-                _ $ raise |Expected-optional-source-view
-              raise |Expected-optional-source-view
+            decode-map-as raw $ Option String
           :schema $ quote $ Fn Raw
             -> $ Option String
             :generics Raw
-            :open :decode
         'router $ %{} 'CodeEntry
           :code $ quote $ def router
             let
@@ -6316,7 +6333,7 @@
                   Fn JsObject JsObject (-> Unit) (:features :io :js-ffi)
                   -> app.server/HttpServerHost
                 read-file! $ js-cast readFile $ Fn String String
-                  Fn JsObject String (-> Unit) (:features :js-ffi)
+                  Fn (JsNullish JsObject) String (-> Unit) (:features :js-ffi)
                   -> Unit
                 server $ create-server! $ fn (req raw-res)
                   fn-type $ Fn JsObject JsObject (-> Unit) (:features :io :js-ffi)
@@ -6377,15 +6394,16 @@
         'make-file-response $ %{} 'CodeEntry
           :code $ quote $ defn make-file-response (res)
             fn (err content)
-              fn-type $ Fn JsObject String (-> Unit) (:features :js-ffi)
-              if
-                .some? $ app.schema/optional-legacy-value err
-                do (.write-head res 400)
-                  .end res $ format-cirru-edn $ {}
-                    :message $ str err
-                do (.set-header res |Content-Type |text/plain) (.write-head res 200) (.end res content)
+              fn-type $ Fn (JsNullish JsObject) String (-> Unit) (:features :js-ffi)
+              match (js-nullish->option err)
+                (:some e)
+                  do (.write-head res 400)
+                    .end res $ format-cirru-edn $ {}
+                      :message $ str e
+                (:none)
+                  do (.set-header res |Content-Type |text/plain) (.write-head res 200) (.end res content)
           :schema $ quote $ Fn HttpResponseHost
-            -> $ Fn JsObject String (-> Unit) (:features :js-ffi)
+            -> $ Fn (JsNullish JsObject) String (-> Unit) (:features :js-ffi)
             :features :js-ffi
         'new-op-id $ %{} 'CodeEntry
           :code $ quote $ defn new-op-id ()
@@ -6430,8 +6448,17 @@
               match configured
                 (:none) (fallback)
                 (:some value)
-                  if (nil? value) (fallback) (decode-map-as value Number)
-          :schema $ quote $ Fn (Option T) Tag (-> Number) (:generics T) (:open :decode)
+                  match
+                    try-decode-map-as value $ Option Number
+                    (:ok opt) (.unwrap-or-else opt fallback)
+                    (:err _e) (decode-map-as value Number)
+          :schema $ quote $ Fn (Option T) Tag (-> Number) (:generics T)
+          :tests $ [] $ %{} 'TestEntry (:name |fallback-and-explicit-port)
+            :code $ quote $ do
+              assert= 6001 $ read-config-port None :port
+              assert= 6001 $ read-config-port (Some None) :port
+              assert= 7001 $ read-config-port (Some 7001) :port
+            :tags $ #{} :unit
         'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! ()
             println $ .gray (js-cast chalk 'app.server/ChalkHost) "|code updated."
@@ -6550,22 +6577,23 @@
           :code $ quote $ defn watch-file! ()
             let
                 gaze-fn $ js-cast gaze $ Fn JsObject
-                  Fn JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
+                  Fn (JsNullish JsObject) JsObject (-> Unit) (:features :io :js-ffi :state)
                   -> Unit
               gaze-fn
                 calcit.js/js-array storage-file $ node/path-join (node/cwd) |deps.cirru
                 fn (error raw-watcher)
-                  fn-type $ Fn JsObject JsObject (-> Unit) (:features :io :js-ffi :state)
-                  if
-                    .some? $ app.schema/optional-legacy-value error
-                    js/console.error error
-                    let
-                        watcher $ js-cast raw-watcher 'app.server/GazeWatcherHost
-                      .on watcher |changed $ fn (_filepath)
-                        fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
-                        js/setTimeout on-file-change! 20
-                        , &unit
+                  fn-type $ Fn (JsNullish JsObject) JsObject (-> Unit) (:features :io :js-ffi :state)
+                  match (js-nullish->option error)
+                    (:some e) (js/console.error e)
+                    (:none)
+                      let
+                          watcher $ js-cast raw-watcher 'app.server/GazeWatcherHost
+                        .on watcher |changed $ fn (_filepath)
+                          fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
+                          js/setTimeout on-file-change! 20
+                          , &unit
                   , &unit
+              , &unit
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry $ :code
@@ -7698,10 +7726,53 @@
       :defs $ {}
         'read-router-tag $ %{} 'CodeEntry
           :code $ quote $ defn read-router-tag (router)
-            if (enum? router)
-              decode-map-as (&enum:nth router 0) Tag
-              raise |Expected-session-router
-          :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :decode)
+            match (try-decode-map-as router app.schema/RouterView)
+              (:ok view)
+                match view
+                  (:files) :files
+                  (:graph) :graph
+                  (:editor) :editor
+                  (:profile) :profile
+                  (:search) :search
+                  (:configs) :configs
+                  (:watching _sid) :watching
+                  (:login) :login
+                  (:unknown) :unknown
+              (:err _e)
+                match (try-decode-map-as router router/Route)
+                  (:ok route)
+                    match route
+                      (:files) :files
+                      (:graph) :graph
+                      (:editor) :editor
+                      (:profile) :profile
+                      (:search) :search
+                      (:configs) :configs
+                      (:watching _sid) :watching
+                  (:err _e2)
+                    match
+                      .parse-cirru-list $ format-cirru-edn router
+                      (:ok lines)
+                        match (first lines)
+                          (:some line)
+                            match line
+                              (List tokens)
+                                if
+                                  or
+                                    = (first tokens) (Some |::)
+                                    = (first tokens) (Some |%::)
+                                  match (get tokens 1)
+                                    (:some head-node)
+                                      match head-node
+                                        (String raw-tag)
+                                          to-tag $ -> raw-tag (.strip-prefix |') (.strip-prefix |:)
+                                        (List _nested) (raise |Expected-session-router)
+                                    (:none) (raise |Expected-session-router)
+                                  raise |Expected-session-router
+                              (String _leaf) (raise |Expected-session-router)
+                          (:none) (raise |Expected-session-router)
+                      (:err _e3) (raise |Expected-session-router)
+          :schema $ quote $ Fn Input (-> Tag) (:generics Input)
         'twig-member $ %{} 'CodeEntry
           :code $ quote $ defn twig-member (session user)
             let
@@ -7736,7 +7807,7 @@
                 .unwrap $ get member :bookmark
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.twig.member $ :require (app.util :as app-util) (app.schema :as app-schema)
+        quote $ ns app.twig.member $ :require (app.util :as app-util) (app.schema :as app-schema) (app.updater.router :as router)
     'app.twig.page-editor $ %{} 'FileEntry
       :defs $ {}
         'CollaboratorField $ %{} 'CodeEntry
@@ -10581,15 +10652,24 @@
         'read-edit-bookmark $ %{} 'CodeEntry
           :doc "|Check anonymous wire :ns / :def targets, validate String payloads and construct a local bookmark with the existing empty focus path."
           :code $ quote $ defn read-edit-bookmark (raw)
-            if (enum? raw)
-              match raw
-                (:ns namespace)
-                  %bookmark :ns (decode-map-as namespace String) ([])
-                (:def namespace definition)
-                  %bookmark :def (decode-map-as namespace String) (decode-map-as definition String) ([])
-                _ $ raise "|Unknown editor bookmark target"
-              raise "|Expected editor bookmark target enum"
-          :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input) (:open :decode)
+            match (try-decode-map-as raw app.schema/BookmarkTarget)
+              (:ok target)
+                match target
+                  (:ns namespace)
+                    %bookmark :ns namespace $ []
+                  (:def namespace definition)
+                    %bookmark :def namespace definition $ []
+                  (:entry _entry) (raise "|Unknown editor bookmark target")
+              (:err _e)
+                match (try-decode-map-as raw app.bookmark/%bookmark)
+                  (:ok bookmark)
+                    match bookmark
+                      (:ns namespace _focus)
+                        %bookmark :ns namespace $ []
+                      (:def namespace definition _focus)
+                        %bookmark :def namespace definition $ []
+                  (:err _e2) (raise "|Expected editor bookmark target enum")
+          :schema $ quote $ Fn Input (-> app.bookmark/%bookmark) (:generics Input)
         'remove-idx $ %{} 'CodeEntry
           :code $ quote $ defn remove-idx (db idx session-id op-id op-time)
             decode-map-as
@@ -10765,15 +10845,6 @@
               (:some value) value
               (:none) (raise "|Required editor path unavailable")
           :schema $ quote $ Fn schema/WireValue (List schema/WireValue) (-> schema/WireValue)
-        'hide-empty-fields $ %{} 'CodeEntry
-          :code $ quote $ defn hide-empty-fields (x)
-            filter-map-kv x $ fn (k v)
-              fn-type $ Fn K V $ -> (MapEntryDecision K V)
-              if (nil? v) (MapEntryDecision :drop) (MapEntryDecision :keep k v)
-          :schema $ quote $ Fn (Map K V)
-            -> $ Map K V
-            :generics K V
-            :open :reflect
         'kinds $ %{} 'CodeEntry
           :code $ quote $ def kinds (#{} :ns :def)
           :schema $ quote $ Set Tag
@@ -10893,15 +10964,6 @@
           :schema $ quote $ Fn (List schema/CirruSyntax)
             -> $ Map String ImportBinding
             :features :io
-        'path-assoc $ %{} 'CodeEntry
-          :code $ quote $ defn path-assoc (data path value)
-            decode-map-as
-              path-assoc-any (decode-map-as data Dynamic) path value
-              Map Tag Dynamic
-          :schema $ quote $ Fn (Map Tag Dynamic) (List K) V
-            -> $ Map Tag Dynamic
-            :generics K V
-            :open :decode
         'path-assoc-2 $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-2 (m k1 k2 v)
             let
@@ -10938,36 +11000,6 @@
               assoc m k1 $ path-assoc-4 m1 k2 k3 k4 k5 v
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-assoc-any $ %{} 'CodeEntry
-          :code $ quote $ defn path-assoc-any (data path value)
-            if (empty? path) (decode-map-as value Dynamic)
-              let
-                  k $ .unwrap $ first path
-                  more $ rest path
-                if (empty? more)
-                  if (list? data)
-                    decode-map-as
-                      assoc
-                        decode-map-as data $ List Dynamic
-                        decode-map-as k Number
-                        decode-map-as value Dynamic
-                      , Dynamic
-                    let
-                        m $ if (map? data)
-                          decode-map-as data $ Map Dynamic Dynamic
-                          decode-map-as ({}) (Map Dynamic Dynamic)
-                      decode-map-as
-                        assoc m k $ decode-map-as value Dynamic
-                        , Dynamic
-                  let
-                      m $ if (map? data)
-                        decode-map-as data $ Map Dynamic Dynamic
-                        decode-map-as ({}) (Map Dynamic Dynamic)
-                      cur $ .unwrap-or (get m k)
-                        decode-map-as ({}) Dynamic
-                      next $ path-assoc-any cur more value
-                    decode-map-as (assoc m k next) Dynamic
-          :schema $ quote $ Fn Dynamic (List K) V (-> Dynamic) (:generics K V) (:open :decode)
         'path-assoc-list $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-list (m path value)
             if (empty? path) m $ let
@@ -10981,36 +11013,6 @@
                   assoc m k $ path-assoc-list sub more value
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue) schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
-        'path-get $ %{} 'CodeEntry
-          :code $ quote $ defn path-get (data path)
-            loop
-                cur data
-                rem path
-              if (empty? rem) (Result :ok cur)
-                let
-                    k $ .unwrap $ first rem
-                    more $ rest rem
-                  if (map? cur)
-                    match
-                      get
-                        decode-map-as cur $ Map Dynamic Dynamic
-                        , k
-                      (:some next) (recur next more)
-                      (:none) (Result :err |)
-                    if (list? cur)
-                      if (number? k)
-                        match
-                          get
-                            decode-map-as cur $ List Dynamic
-                            decode-map-as k Number
-                          (:some next) (recur next more)
-                          (:none) (Result :err |)
-                        Result :err "|Expected number index for list"
-                      Result :err "|Expected map or list along path"
-          :schema $ quote $ Fn Dynamic (List K)
-            -> $ Result Dynamic String
-            :generics K
-            :open :decode
         'path-get-1 $ %{} 'CodeEntry
           :code $ quote $ defn path-get-1 (m k1)
             match (get m k1)
@@ -11071,16 +11073,6 @@
                   (:none) None
           :schema $ quote $ Fn schema/WireValue (List schema/WireValue)
             -> $ Option schema/WireValue
-        'path-update $ %{} 'CodeEntry
-          :code $ quote $ defn path-update (data path f)
-            decode-map-as
-              path-update-any (decode-map-as data Dynamic) path f
-              Map Tag Dynamic
-          :schema $ quote $ Fn (Map Tag Dynamic) (List K)
-            Fn (Option Dynamic) (-> R) (:open :decode)
-            -> $ Map Tag Dynamic
-            :generics K R
-            :open :decode
         'path-update-2 $ %{} 'CodeEntry
           :code $ quote $ defn path-update-2 (m k1 k2 f)
             let
@@ -11122,35 +11114,6 @@
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue schema/WireValue schema/WireValue schema/WireValue schema/WireValue
             Fn (Option schema/WireValue) (-> schema/WireValue)
             -> $ Map schema/WireValue schema/WireValue
-        'path-update-any $ %{} 'CodeEntry
-          :code $ quote $ defn path-update-any (data path f)
-            if (empty? path)
-              decode-map-as
-                f $ Some data
-                , Dynamic
-              let
-                  k $ .unwrap $ first path
-                  more $ rest path
-                  m $ if (map? data)
-                    decode-map-as data $ Map Dynamic Dynamic
-                    decode-map-as ({}) (Map Dynamic Dynamic)
-                if (empty? more)
-                  let
-                      cur $ get m k
-                      next $ f cur
-                    decode-map-as
-                      assoc m k $ decode-map-as next Dynamic
-                      , Dynamic
-                  let
-                      cur $ .unwrap-or (get m k)
-                        decode-map-as ({}) Dynamic
-                      next $ path-update-any cur more f
-                    decode-map-as (assoc m k next) Dynamic
-          :schema $ quote $ Fn Dynamic (List K)
-            Fn (Option Dynamic) (-> R) (:open :decode)
-            -> Dynamic
-            :generics K R
-            :open :decode
         'prepend-data $ %{} 'CodeEntry
           :code $ quote $ defn prepend-data (x) ([] :data x)
           :schema $ quote $ Fn Number
@@ -11479,10 +11442,6 @@
           js-ffi.node :as node
     'app.util.list $ %{} 'FileEntry
       :defs $ {}
-        'cirru-form? $ %{} 'CodeEntry
-          :code $ quote $ defn cirru-form? (x)
-            if (string? x) true $ if (list? x) (every? x cirru-form?) false
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
         'compare-entry $ %{} 'CodeEntry
           :code $ quote $ defn compare-entry (new-x old-x)
             match new-x
@@ -11573,7 +11532,7 @@
                   dispatch! $ app.updater.router/route-op $ app.updater.router/Route :files
                 (and meta? (not shift?) (= code keycode/period))
                   dispatch! $ app.schema/DispatchOp :writer/picker-mode
-                true nil
+                true &unit
             , &unit
           :schema $ quote $ Fn js-ffi.browser/KeyboardEventHost
             Fn *dispatch-op (-> Unit) (:features :io :js-ffi :state)
