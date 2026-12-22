@@ -7170,7 +7170,8 @@
         'entry-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn entry-fields (raw expected-name)
             match (try-struct->map raw)
-              (:some fields) fields
+              (:some fields)
+                decode-map-as fields $ Map app.schema/WireValue app.schema/WireValue
               (:none) (raise |Expected-CLI-entry-struct)
           :examples $ []
           :schema $ quote $ Fn Input Tag
