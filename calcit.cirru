@@ -3,12 +3,12 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {}
-    :client $ {} (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
+    :client $ {} (:init-fn 'app.client/main!) (:reload-fn 'app.client/reload!) (:target :browser)
       :feature-policy $ {} (:io :warn) (:state :warn)
-      :modules $ [] |recollect/ |respo.calcit/ |respo-ui.calcit/ |respo-message.calcit/ |cumulo-util.calcit/ |ws-edn.calcit/ |respo-feather.calcit/ |alerts.calcit/ |respo-markdown.calcit/ |bisection-key/ |gen-code/ |js-ffi/
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/DispatchOp
-    :default $ {} (:init-fn 'app.server/main!) (:mode :js) (:reload-fn 'app.server/reload!) (:target :node)
-      :modules $ [] |recollect/ |cumulo-util.calcit/ |ws-edn.calcit/ |bisection-key/ |respo-markdown.calcit/ |js-ffi/
+    :default $ {} (:init-fn 'app.server/main!) (:reload-fn 'app.server/reload!) (:target :node)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/DispatchOp
   :files $ {}
     'app.bookmark $ %{} 'FileEntry
@@ -2791,7 +2791,7 @@
                 app.schema/DispatchOp :user/sign-up $ [] username password
                 app.schema/DispatchOp :user/log-in $ [] username password
               js/window.localStorage.setItem (:storage-key config/site)
-                format-cirru-edn $ [] username password
+                format-cirru-edn-as ([] username password) (List String)
               , &unit
           :schema $ quote $ Fn String String Bool (-> app.client-updater/EventHandler) (:features :io :js-ffi :state)
         'style-control $ %{} 'CodeEntry
@@ -6398,8 +6398,9 @@
               match (js-nullish->option err)
                 (:some e)
                   do (.write-head res 400)
-                    .end res $ format-cirru-edn $ {}
-                      :message $ str e
+                    .end res $ format-cirru-edn-as
+                      {} $ :message $ str e
+                      Map Tag String
                 (:none)
                   do (.set-header res |Content-Type |text/plain) (.write-head res 200) (.end res content)
           :schema $ quote $ Fn HttpResponseHost
@@ -7270,7 +7271,9 @@
                 changes $ source/plan-namespace-changes files saved-files selected templates
                 settings $ -> (app.util/empty-wire-map) (assoc :configs configs) (assoc :entries entries)
                 write-fn $ js-cast writeProjectChangesEdn $ Fn String String String String (-> String)
-                raw-text $ write-fn snapshot revision (format-cirru-edn changes) (format-cirru-edn settings)
+                raw-text $ write-fn snapshot revision
+                  format-cirru-edn-as changes $ Map String $ Option String
+                  format-cirru-edn settings
               match (try-parse-cirru-edn-as raw-text source/SourceSaveWire)
                 (:ok wire) (source/read-source-save wire)
                 (:err err)
@@ -7295,7 +7298,8 @@
           :code $ quote $ defn write-namespace-changes! (snapshot revision changes)
             let
                 write-fn $ js-cast writeSnapshotChangesEdn $ Fn String String String (-> String)
-                raw-text $ write-fn snapshot revision $ format-cirru-edn changes
+                raw-text $ write-fn snapshot revision $ format-cirru-edn-as changes
+                  Map String $ Option String
               match (try-parse-cirru-edn-as raw-text source/SourceSaveWire)
                 (:ok wire) (source/read-source-save wire)
                 (:err err)
