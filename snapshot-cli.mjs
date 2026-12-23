@@ -223,13 +223,17 @@ function writeSourceChanges(snapshot, expectedRevision, changesEdn, settings, { 
   const changes = parse_cirru_edn(changesEdn);
   if (!isCalcitMap(changes)) throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
   const rows = changes.pairs().map(([namespace, change]) => {
-    if (typeof namespace !== "string" || !isCalcitEnum(change)) {
+    if (typeof namespace !== "string") {
       throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
     }
-    const variant = enumAt(change, 0).value;
-    if (variant === "none" && enumCount(change) === 1) return [namespace, null];
-    if (variant === "some" && enumCount(change) === 2 && typeof enumAt(change, 1) === "string") {
-      return [namespace, enumAt(change, 1)];
+    if (change === null) return [namespace, null];
+    if (typeof change === "string") return [namespace, change];
+    if (isCalcitEnum(change)) {
+      const variant = enumAt(change, 0).value;
+      if (variant === "none" && enumCount(change) === 1) return [namespace, null];
+      if (variant === "some" && enumCount(change) === 2 && typeof enumAt(change, 1) === "string") {
+        return [namespace, enumAt(change, 1)];
+      }
     }
     throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
   });
