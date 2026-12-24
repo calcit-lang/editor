@@ -2,7 +2,7 @@
 
 > Intuitive S-expressions editing for Calcit.
 
-Browse source in [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/editor).
+Browse source in <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/editor" target="_blank" rel="noopener noreferrer">Calcit Viewer</a>.
 
 - **Auto Layout**: expressions in blocks and inline-blocks, styled with CSS
 - **Structural Editing**: intuitive way of structural editing as nested expressions
