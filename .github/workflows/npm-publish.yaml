@@ -29,7 +29,7 @@ jobs:
           corepack prepare yarn@4.18.0 --activate
           yarn --version
 
-      - uses: calcit-lang/setup-calcit@v1.5.4
+      - uses: calcit-lang/setup-calcit@v1.6.1
 
       - run: caps --strict --ci --locked && yarn install --immutable && caps verify --toolchain && yarn compile-server && yarn compile-page && yarn release-page
 

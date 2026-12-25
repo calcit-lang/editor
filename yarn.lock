@@ -9,7 +9,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@calcit/editor@workspace:."
   dependencies:
-    "@calcit/procs": "npm:0.78.0"
+    "@calcit/procs": "npm:0.80.2"
     "@google/genai": "npm:^1.37.0"
     bottom-tip: "npm:^0.1.5"
     chalk: "npm:^5.6.2"
@@ -35,15 +35,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@calcit/procs@npm:0.78.0":
-  version: 0.78.0
-  resolution: "@calcit/procs@npm:0.78.0"
+"@calcit/procs@npm:0.80.2":
+  version: 0.80.2
+  resolution: "@calcit/procs@npm:0.80.2"
   dependencies:
     "@calcit/finger-vec": "npm:0.1.1"
     "@calcit/ternary-tree": "npm:0.0.26"
     "@cirru/parser.ts": "npm:0.0.10"
     "@cirru/writer.ts": "npm:^0.1.9"
-  checksum: 10c0/27a43e40b0ee750919efa365692238ce242bdb561ffd3b0f286e5f576d205d08c9912a5f29e5b5442ad7b5836cd75cc6f8ed825cbbb32fc130a86a063d665d5e
+  checksum: 10c0/7d38403eea03ba8aba52c2df6c0477e3f8f478ddf0f6a59371d53a02201670e5ae6228bd8981f52e512c1266eb1e1a03dd49d5cf10b4e4219872ded9a2722c0b
   languageName: node
   linkType: hard
 
