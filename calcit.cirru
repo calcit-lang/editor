@@ -6765,6 +6765,98 @@
               assert= false $ contains? archive :sessions
               assert= false $ contains? archive :usages-dict
             :tags $ #{} :unit
+        'edn-value->tagged-json $ %{} 'CodeEntry
+          :code $ quote $ defn edn-value->tagged-json (v)
+            match v
+              (:nil)
+                JsonValue :object $ {} $ |kind (JsonValue :string |null)
+              (:bool b)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |bool
+                  |value $ JsonValue :bool b
+              (:number n)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |number
+                  |value $ JsonValue :number n
+              (:string s)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |string
+                  |value $ JsonValue :string s
+              (:tag t)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |tag
+                  |value $ JsonValue :string t
+              (:symbol s)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |symbol
+                  |value $ JsonValue :string s
+              (:list xs)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |list
+                  |items $ JsonValue :array $ map xs edn-value->tagged-json
+              (:set xs)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |set
+                  |items $ JsonValue :array $ map (.to-list xs) edn-value->tagged-json
+              (:map m)
+                JsonValue :object $ {}
+                  |kind $ JsonValue :string |map
+                  |pairs $ JsonValue :array $ map-list-kv m
+                    fn (k item)
+                      fn-type $ Fn EdnValue EdnValue $ -> JsonValue
+                      JsonValue :array $ [] (edn-value->tagged-json k) (edn-value->tagged-json item)
+          :schema $ quote $ Fn EdnValue (-> JsonValue)
+        'encode-save-receipt-edn $ %{} 'CodeEntry
+          :code $ quote $ defn encode-save-receipt-edn (changed revision)
+            format-cirru-edn-as (SourceSaveWire :changed changed :source-revision revision) SourceSaveWire
+          :schema $ quote $ Fn Bool String (-> String)
+        'encode-snapshot-frame-edn $ %{} 'CodeEntry
+          :code $ quote $ defn encode-snapshot-frame-edn (frame-json)
+            match (json:parse frame-json)
+              (:err err)
+                raise $ str "|Invalid snapshot frame JSON: " err
+              (:ok root-val)
+                let
+                    obj $ json-expect-object root-val
+                    revision $ json-expect-string $ .unwrap (get obj |revision)
+                    manifest-rev $ json-expect-string $ .unwrap (get obj |manifestRevision)
+                    source-config $ json-expect-string $ .unwrap (get obj |sourceConfig)
+                    pkg $ json-expect-string $ .unwrap (get obj |package)
+                    ver $ json-expect-string $ .unwrap (get obj |version)
+                    primary-map $ assoc
+                      json-entry->wire-map $ .unwrap $ get obj |primary
+                      assert-type :version schema/WireValue
+                      assert-type ver schema/WireValue
+                    entries-arr $ json-expect-array $ .unwrap (get obj |entries)
+                    init-entries $ assert-type ({})
+                      Map String $ Map schema/WireValue schema/WireValue
+                    entries-map $ foldl entries-arr init-entries $ fn (acc item)
+                      fn-type $ Fn
+                        Map String $ Map schema/WireValue schema/WireValue
+                        , JsonValue $ ->
+                          Map String $ Map schema/WireValue schema/WireValue
+                      let
+                          pair $ json-expect-array item
+                          name $ json-expect-string $ .unwrap (get pair 0)
+                          entry-val $ .unwrap $ get pair 1
+                        assoc acc name $ json-entry->wire-map entry-val
+                    views-arr $ json-expect-array $ .unwrap (get obj |namespaceViews)
+                    init-views $ assert-type ({}) (Map String String)
+                    views-map $ foldl views-arr init-views $ fn (acc item)
+                      fn-type $ Fn (Map String String) JsonValue $ -> (Map String String)
+                      let
+                          pair $ json-expect-array item
+                          name $ json-expect-string $ .unwrap (get pair 0)
+                          view $ json-expect-string $ .unwrap (get pair 1)
+                        assoc acc name view
+                    tmpl-obj $ json-expect-object $ .unwrap (get obj |entryTemplates)
+                    templates-map $ {}
+                      :file $ json-expect-string $ .unwrap (get tmpl-obj |file)
+                      :ns $ json-expect-string $ .unwrap (get tmpl-obj |ns)
+                      :def $ json-expect-string $ .unwrap (get tmpl-obj |def)
+                    wire $ CliProjectWire :package pkg :namespace-views views-map :configs primary-map :entries entries-map :source-config source-config :source-revision revision :source-templates templates-map :source-manifest-revision manifest-rev
+                  format-cirru-edn wire
+          :schema $ quote $ Fn String (-> String)
         'entry-fields $ %{} 'CodeEntry
           :code $ quote $ defn entry-fields (raw expected-name)
             match (try-struct->map raw)
@@ -6836,6 +6928,50 @@
                     assert-type with-doc CirruNode
                 _ $ raise |Expected-official-entry-view
           :schema $ quote $ Fn schema/CodeEntry String String (-> CirruNode)
+        'extract-entry-templates-json $ %{} 'CodeEntry
+          :code $ quote $ defn extract-entry-templates-json (template-view)
+            let
+                parsed $ parse-cirru-list template-view
+                root-node $ .unwrap $ first parsed
+              match root-node
+                (List expr)
+                  let
+                      fields $ cirru-struct-fields expr |FileEntry
+                      ns-node $ .unwrap $ get fields |:ns
+                      defs-node $ .unwrap $ get fields |:defs
+                      init-opt $ assert-type None $ Option CirruNode
+                      def-opt $ match defs-node
+                        (List def-items)
+                          foldl (drop def-items 1) init-opt $ fn (acc item)
+                            fn-type $ Fn (Option CirruNode) CirruNode $ -> (Option CirruNode)
+                            match acc
+                              (:some _) acc
+                              (:none)
+                                match item
+                                  (List pair)
+                                    if
+                                      and
+                                        &>= (count pair) 2
+                                        or
+                                          cirru-leaf=?
+                                            .unwrap $ get pair 0
+                                            , |'entry-template
+                                          cirru-leaf=?
+                                            .unwrap $ get pair 0
+                                            , |entry-template
+                                      Some $ .unwrap $ get pair 1
+                                      , None
+                                  _ None
+                        _ $ raise "|Expected :defs map in FileEntry template"
+                      def-node $ match def-opt
+                        (:some found) found
+                        (:none) (raise "|Missing entry-template in FileEntry template")
+                    json:stringify $ JsonValue :object $ {}
+                      |file $ JsonValue :string template-view
+                      |ns $ JsonValue :string $ format-cirru ([] ns-node)
+                      |def $ JsonValue :string $ format-cirru ([] def-node)
+                _ $ raise "|Expected FileEntry expression in template view"
+          :schema $ quote $ Fn String (-> String)
         'import-cli-file $ %{} 'CodeEntry
           :doc "|Read an official CLI namespace view into editor nodes while retaining its complete opaque source view. Only the syntax tree is projected; source metadata remains owned by the CLI."
           :code $ quote $ defn import-cli-file (view author timestamp)
@@ -6942,7 +7078,9 @@
               (List expr)
                 let
                     fields $ cirru-struct-fields expr expected-name
-                    doc $ cirru-unquote-string $ .unwrap (get fields |:doc)
+                    doc $ match (get fields |:doc)
+                      (:some doc-node) (cirru-unquote-string doc-node)
+                      (:none) |
                     syntax $ cirru-unquote-code $ .unwrap (get fields |:code)
                     examples $ match (get fields |:examples)
                       (:some ex-node)
@@ -6962,6 +7100,164 @@
                   schema/CodeEntry :doc doc :code code :examples examples :source-entry source-entry
               _ $ raise |Expected-CLI-entry-list
           :schema $ quote $ Fn CirruNode String String Number (-> schema/CodeEntry)
+          :tests $ [] $ %{} 'TestEntry (:name |compact-entry-without-doc-defaults-empty)
+            :code $ quote $ let
+                parsed $ parse-cirru-list "|%{} 'CodeEntry\n  :code $ quote $ def demo 1"
+                entry $ import-entry-cirru
+                  .unwrap $ first parsed
+                  , |CodeEntry |source 0
+              assert= | $ :doc entry
+            :tags $ #{} :unit
+        'json->cirru-syntax $ %{} 'CodeEntry
+          :code $ quote $ defn json->cirru-syntax (v)
+            match v
+              (:string s)
+                Result :ok $ assert-type s CirruNode
+              (:array xs)
+                let
+                    init $ Result :ok $ assert-type ([]) (List CirruNode)
+                    collected $ foldl xs init $ fn (acc item)
+                      fn-type $ Fn
+                        Result (List CirruNode) String
+                        , JsonValue $ ->
+                          Result (List CirruNode) String
+                      match acc
+                        (:err err) (Result :err err)
+                        (:ok items)
+                          match (json->cirru-syntax item)
+                            (:ok child)
+                              Result :ok $ conj items child
+                            (:err err) (Result :err err)
+                  match collected
+                    (:ok items)
+                      Result :ok $ assert-type items CirruNode
+                    (:err err) (Result :err err)
+              _ $ Result :err "|Source entries require an official view, syntax token tree and documentation string."
+          :schema $ quote $ Fn JsonValue
+            -> $ Result CirruNode String
+        'json-entry->wire-map $ %{} 'CodeEntry
+          :code $ quote $ defn json-entry->wire-map (v)
+            let
+                obj $ json-expect-object v
+                init-fn $ json-expect-string $ .unwrap (get obj |init_fn)
+                reload-fn $ json-expect-string $ .unwrap (get obj |reload_fn)
+                description $ json-expect-string $ .unwrap (get obj |description)
+                mode-str $ json-expect-string $ .unwrap (get obj |mode)
+                raw-modules $ json-expect-array $ .unwrap (get obj |modules)
+                modules $ map raw-modules $ fn (item)
+                  fn-type $ Fn JsonValue $ -> schema/WireValue
+                  assert-type (json-expect-string item) schema/WireValue
+                target-val $ match
+                  .unwrap $ get obj |target
+                  (:null) (assert-type None schema/WireValue)
+                  (:string s)
+                    assert-type (to-tag s) schema/WireValue
+                  _ $ raise "|Expected string or null for entry target"
+                base $ assert-type ({}) (Map schema/WireValue schema/WireValue)
+              -> base
+                assoc (assert-type :init-fn schema/WireValue) (assert-type init-fn schema/WireValue)
+                assoc (assert-type :reload-fn schema/WireValue) (assert-type reload-fn schema/WireValue)
+                assoc (assert-type :modules schema/WireValue) (assert-type modules schema/WireValue)
+                assoc (assert-type :mode schema/WireValue)
+                  assert-type (to-tag mode-str) schema/WireValue
+                assoc (assert-type :target schema/WireValue) target-val
+                assoc (assert-type :description schema/WireValue) (assert-type description schema/WireValue)
+          :schema $ quote $ Fn JsonValue
+            -> $ Map schema/WireValue schema/WireValue
+        'json-expect-array $ %{} 'CodeEntry
+          :code $ quote $ defn json-expect-array (v)
+            match v
+              (:array xs) xs
+              _ $ raise "|Expected JSON array"
+          :schema $ quote $ Fn JsonValue
+            -> $ List JsonValue
+        'json-expect-object $ %{} 'CodeEntry
+          :code $ quote $ defn json-expect-object (v)
+            match v
+              (:object m) m
+              _ $ raise "|Expected JSON object"
+          :schema $ quote $ Fn JsonValue
+            -> $ Map String JsonValue
+        'json-expect-string $ %{} 'CodeEntry
+          :code $ quote $ defn json-expect-string (v)
+            match v
+              (:string s) s
+              _ $ raise "|Expected JSON string"
+          :schema $ quote $ Fn JsonValue (-> String)
+        'json-result-envelope $ %{} 'CodeEntry
+          :code $ quote $ defn json-result-envelope (ok? text)
+            json:stringify $ JsonValue :object $ if ok?
+              {}
+                |ok $ JsonValue :bool true
+                |value $ JsonValue :string text
+              {}
+                |ok $ JsonValue :bool false
+                |error $ JsonValue :string text
+          :schema $ quote $ Fn Bool String (-> String)
+        'normalize-option-cirru $ %{} 'CodeEntry
+          :code $ quote $ defn normalize-option-cirru (node)
+            match node
+              (String s) (assert-type s CirruNode)
+              (List xs)
+                let
+                    head $ .unwrap-or (get xs 0) (assert-type | CirruNode)
+                    enum-tag $ .unwrap-or (get xs 1) (assert-type | CirruNode)
+                    variant $ .unwrap-or (get xs 2) (assert-type | CirruNode)
+                    option-enum? $ and (cirru-leaf=? head |%::)
+                      or (cirru-leaf=? enum-tag |'Option) (cirru-leaf=? enum-tag |:Option) (cirru-leaf=? enum-tag |Option)
+                  if
+                    and option-enum?
+                      = (count xs) 3
+                      or (cirru-leaf=? variant |'none) (cirru-leaf=? variant |:none)
+                    assert-type |nil CirruNode
+                    if
+                      and option-enum?
+                        = (count xs) 4
+                        or (cirru-leaf=? variant |'some) (cirru-leaf=? variant |:some)
+                      let
+                          inner $ normalize-option-cirru $ .unwrap (get xs 3)
+                        if (cirru-leaf=? inner |nil) (assert-type |'invalid-option-some-nil CirruNode) inner
+                      assert-type (map xs normalize-option-cirru) CirruNode
+          :schema $ quote $ Fn CirruNode (-> CirruNode)
+        'parse-wire-edn-json $ %{} 'CodeEntry
+          :code $ quote $ defn parse-wire-edn-json (source)
+            match (try-parse-cirru-list source)
+              (:err err) (json-result-envelope false err)
+              (:ok lines)
+                let
+                    normalized-lines $ map lines $ fn (line)
+                      fn-type $ Fn CirruNode $ -> CirruNode
+                      let
+                          norm $ normalize-option-cirru line
+                        match norm
+                          (List _) norm
+                          (String leaf)
+                            assert-type
+                              [] (assert-type |do CirruNode) (assert-type leaf CirruNode)
+                              , CirruNode
+                  match
+                    edn:parse $ format-cirru normalized-lines
+                    (:err err) (json-result-envelope false err)
+                    (:ok edn-val)
+                      json:stringify $ JsonValue :object $ {}
+                        |ok $ JsonValue :bool true
+                        |value $ edn-value->tagged-json edn-val
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |decodes-options-maps-tags-and-receipts)
+            :code $ quote $ let
+                changes $ {}
+                  |app.keep $ Some "|%{} 'FileEntry\n  :ns $ %{} 'NsEntry (:doc |) (:code (quote (ns app.keep)))"
+                  |app.drop None
+                changes-edn $ format-cirru-edn-as changes $ Map String (Option String)
+                decoded $ parse-wire-edn-json changes-edn
+                receipt-edn $ encode-save-receipt-edn true |md5:abc
+                receipt-res $ try-parse-cirru-edn-as receipt-edn SourceSaveWire
+              assert= true $ includes? decoded "|\"ok\":true"
+              assert= true $ includes? decoded "|\"kind\":\"null\""
+              assert=
+                Result :ok $ SourceSaveWire :changed true :source-revision |md5:abc
+                , receipt-res
+            :tags $ #{} :unit
         'plan-namespace-changes $ %{} 'CodeEntry
           :code $ quote $ defn plan-namespace-changes (files saved-files selected templates)
             filter-map-kv (merge saved-files files)
@@ -7118,6 +7414,68 @@
                     {} $ |demo.main historical
                   , :saved-files
               assert= true manifest-rejected?
+            :tags $ #{} :unit
+        'update-source-entry-json $ %{} 'CodeEntry
+          :code $ quote $ defn update-source-entry-json (source-view syntax-json doc)
+            match (json:parse syntax-json)
+              (:err err) (json-result-envelope false err)
+              (:ok raw-syntax)
+                match (json->cirru-syntax raw-syntax)
+                  (:err err) (json-result-envelope false err)
+                  (:ok syntax-node)
+                    match (try-parse-cirru-list source-view)
+                      (:err _) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                      (:ok lines)
+                        if
+                          not= (count lines) 1
+                          json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
+                          match
+                            .unwrap $ first lines
+                            (List expr)
+                              let
+                                  head $ .unwrap-or (get expr 0) (assert-type | CirruNode)
+                                  tag-leaf $ .unwrap-or (get expr 1) (assert-type | CirruNode)
+                                  kind-opt $ if (cirru-leaf=? tag-leaf |'NsEntry) (Some |NsEntry)
+                                    if (cirru-leaf=? tag-leaf |'CodeEntry) (Some |CodeEntry) None
+                                if
+                                  not $ cirru-leaf=? head |%{}
+                                  json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
+                                  match kind-opt
+                                    (:none) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                                    (:some kind-name)
+                                      let
+                                          fields $ cirru-struct-fields expr kind-name
+                                          valid-code? $ match (get fields |:code)
+                                            (:some code-field)
+                                              match code-field
+                                                (List code-items)
+                                                  and
+                                                    &>= (count code-items) 2
+                                                    cirru-leaf=?
+                                                      .unwrap $ get code-items 0
+                                                      , |quote
+                                                _ false
+                                            (:none) false
+                                        if (not valid-code?) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                                          let
+                                              code-node $ assert-type
+                                                [] (assert-type |quote CirruNode) syntax-node
+                                                , CirruNode
+                                              doc-node $ assert-type (str ||| doc) CirruNode
+                                              with-code $ cirru-struct-set-field expr |:code code-node
+                                              with-doc $ cirru-struct-set-field with-code |:doc doc-node
+                                            json-result-envelope true $ format-cirru $ [] (assert-type with-doc CirruNode)
+                            _ $ json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
+          :schema $ quote $ Fn String String String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |preserves-metadata-and-rejects-non-entries)
+            :code $ quote $ let
+                view "|%{} 'CodeEntry (:doc |old-doc)\n  :code $ quote $ def demo 1\n  :examples $ [] $ quote $ demo"
+                updated-raw $ update-source-entry-json view "|[\"defn\",\"demo\",[\"x\"],\"x\"]" |new-doc
+                bad-raw $ update-source-entry-json "|%{} 'FileEntry (:ns ({}))" "|[\"ns\",\"a.b\"]" |doc
+              assert= true $ includes? updated-raw "|\"ok\":true"
+              assert= true $ includes? updated-raw |new-doc
+              assert= true $ includes? updated-raw |:examples
+              assert= true $ includes? bad-raw "|\"ok\":false"
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.source $ :require (app.schema :as schema)

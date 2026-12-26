@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  CalcitCirruQuote, format_cirru_edn, parse_cirru_edn, newTag,
-  _$n__$M_ as calcitMap, _$L_ as calcitList,
-  map_$q_ as isCalcitMap, enum_$q_ as isCalcitEnum, tag_$q_ as isCalcitTag,
-  list_$q_ as isCalcitList, _$n_list_$o_count as listCount, _$n_list_$o_nth as listAt,
-  _$n_enum_$o_nth as enumAt, _$n_enum_$o_count as enumCount,
-} from "@calcit/procs";
+  encode_save_receipt_edn,
+  encode_snapshot_frame_edn,
+  extract_entry_templates_json,
+  parse_wire_edn_json,
+  update_source_entry_json,
+} from "./js-out/app.source.mjs";
 
 /** Replace editable fields in an official CLI entry view, retaining all metadata. */
 export function updateSourceEntry(sourceView, syntax, doc) {
@@ -19,15 +19,11 @@ export function updateSourceEntry(sourceView, syntax, doc) {
       !Array.isArray(syntax) || !syntax.every(isSyntax)) {
     throw new TypeError("Source entries require an official view, syntax token tree and documentation string.");
   }
-  const entry = parse_cirru_edn(sourceView);
-  if (!entry || ![newTag("NsEntry"), newTag("CodeEntry")].includes(entry.name) ||
-      typeof entry.assoc !== "function" ||
-      !(entry.getRequired(newTag("code")) instanceof CalcitCirruQuote)) {
-    throw new TypeError("Expected an official NsEntry or CodeEntry view.");
+  const result = JSON.parse(update_source_entry_json(sourceView, JSON.stringify(syntax), doc));
+  if (!result.ok) {
+    throw new TypeError(result.error);
   }
-  return format_cirru_edn(entry
-    .assoc(newTag("code"), new CalcitCirruQuote(syntax))
-    .assoc(newTag("doc"), doc));
+  return result.value;
 }
 
 export class SnapshotRevisionConflict extends Error {
@@ -97,14 +93,7 @@ export function readSnapshot(snapshot, { calcitBin = "calcit" } = {}) {
         "--code", JSON.stringify(["def", "entry-template", "nil"])],
     ], { calcitBin });
     const templateView = run(copy, ["query", "ns", templateNamespace, "--format", "cirru"], calcitBin);
-    const templateFile = parse_cirru_edn(templateView);
-    const templateDef = templateFile.getRequired(newTag("defs")).pairs()
-      .find(([name]) => name.value === "entry-template")[1];
-    const entryTemplates = {
-      file: templateView,
-      ns: format_cirru_edn(templateFile.getRequired(newTag("ns"))),
-      def: format_cirru_edn(templateDef),
-    };
+    const entryTemplates = JSON.parse(extract_entry_templates_json(templateView));
     const current = readSnapshotRevision(path, { calcitBin });
     if (config.revision !== current) throw new SnapshotRevisionConflict(config.revision, current);
     const currentManifestRevision = manifestRevision(dirname(path));
@@ -173,28 +162,40 @@ export function applySnapshotTransaction(snapshot, expectedRevision, operations,
  */
 export function readSnapshotEdn(snapshot, options) {
   const frame = readSnapshot(snapshot, options);
-  const tagMap = entries => calcitMap(...Object.entries(entries).flatMap(([key, value]) => [newTag(key), value]));
-  const stringMap = entries => calcitMap(...entries.flatMap(([key, value]) => [key, value]));
-  const entryConfig = entry => tagMap({
-    "init-fn": entry.init_fn,
-    "reload-fn": entry.reload_fn,
-    modules: calcitList(...entry.modules),
-    mode: newTag(entry.mode),
-    target: entry.target == null ? null : newTag(entry.target),
-    description: entry.description,
-  });
   const primary = frame.config.entries.find(entry => entry.name === "default");
   if (!primary) throw new Error("The CLI did not return the default project entry.");
-  return format_cirru_edn(tagMap({
-    "source-revision": frame.revision,
-    "source-manifest-revision": frame.manifestRevision,
-    "source-config": JSON.stringify(frame.config),
+  const normalizeEntry = entry => ({
+    init_fn: entry.init_fn,
+    reload_fn: entry.reload_fn,
+    modules: entry.modules,
+    mode: entry.mode,
+    target: entry.target ?? null,
+    description: entry.description,
+  });
+  return encode_snapshot_frame_edn(JSON.stringify({
+    revision: frame.revision,
+    manifestRevision: frame.manifestRevision,
+    sourceConfig: JSON.stringify(frame.config),
     package: frame.config.package,
-    configs: entryConfig(primary).assoc(newTag("version"), frame.config.version),
-    entries: stringMap(frame.config.entries.filter(entry => entry.name !== "default").map(entry => [entry.name, entryConfig(entry)])),
-    "namespace-views": stringMap(frame.namespaceViews.map(({name, entry}) => [name, entry])),
-    "source-templates": tagMap(frame.entryTemplates),
+    version: frame.config.version,
+    primary: normalizeEntry(primary),
+    entries: frame.config.entries
+      .filter(entry => entry.name !== "default")
+      .map(entry => [entry.name, normalizeEntry(entry)]),
+    namespaceViews: frame.namespaceViews.map(({ name, entry }) => [name, entry]),
+    entryTemplates: frame.entryTemplates,
   }));
+}
+
+function parseWireEdn(source) {
+  if (typeof source !== "string") {
+    throw new TypeError("Expected Cirru EDN text.");
+  }
+  const parsed = JSON.parse(parse_wire_edn_json(source));
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+  return parsed.value;
 }
 
 /**
@@ -216,25 +217,18 @@ export function writeSnapshotChangesEdn(snapshot, expectedRevision, changesEdn, 
 
 /** Save namespace and editable entry configuration changes in one CLI transaction. */
 export function writeProjectChangesEdn(snapshot, expectedRevision, changesEdn, settingsEdn, options = {}) {
-  return writeSourceChanges(snapshot, expectedRevision, changesEdn, parse_cirru_edn(settingsEdn), options);
+  return writeSourceChanges(snapshot, expectedRevision, changesEdn, parseWireEdn(settingsEdn), options);
 }
 
 function writeSourceChanges(snapshot, expectedRevision, changesEdn, settings, { calcitBin = "calcit" } = {}) {
-  const changes = parse_cirru_edn(changesEdn);
-  if (!isCalcitMap(changes)) throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
-  const rows = changes.pairs().map(([namespace, change]) => {
-    if (typeof namespace !== "string") {
+  const changes = parseWireEdn(changesEdn);
+  if (changes.kind !== "map") throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
+  const rows = changes.pairs.map(([namespace, change]) => {
+    if (namespace.kind !== "string") {
       throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
     }
-    if (change === null) return [namespace, null];
-    if (typeof change === "string") return [namespace, change];
-    if (isCalcitEnum(change)) {
-      const variant = enumAt(change, 0).value;
-      if (variant === "none" && enumCount(change) === 1) return [namespace, null];
-      if (variant === "some" && enumCount(change) === 2 && typeof enumAt(change, 1) === "string") {
-        return [namespace, enumAt(change, 1)];
-      }
-    }
+    if (change.kind === "null") return [namespace.value, null];
+    if (change.kind === "string") return [namespace.value, change.value];
     throw new TypeError("Expected namespace changes as Map<String, Option<String>>.");
   });
   rows.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
@@ -257,10 +251,7 @@ function writeSourceChanges(snapshot, expectedRevision, changesEdn, settings, { 
       }
     }
     const applied = applySnapshotTransaction(path, expectedRevision, operations, { calcitBin });
-    return format_cirru_edn(calcitMap(
-      newTag("changed"), applied.changed,
-      newTag("source-revision"), applied.revision,
-    ));
+    return encode_save_receipt_edn(applied.changed, applied.revision);
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
@@ -269,33 +260,36 @@ function writeSourceChanges(snapshot, expectedRevision, changesEdn, settings, { 
 /** Translate only the Editor's editable projection; hidden CLI metadata stays intact. */
 function planConfiguration(current, settings) {
   const fields = (value, label) => {
-    if (!isCalcitMap(value)) throw new TypeError(`${label} must be a Map with Tag keys.`);
-    return new Map(value.pairs().map(([key, item]) => {
-      if (!isCalcitTag(key)) throw new TypeError(`${label} requires Tag keys.`);
+    if (!value || value.kind !== "map") throw new TypeError(`${label} must be a Map with Tag keys.`);
+    return new Map(value.pairs.map(([key, item]) => {
+      if (key.kind !== "tag") throw new TypeError(`${label} requires Tag keys.`);
       return [key.value, item];
     }));
   };
   const text = (value, label) => {
-    if (typeof value !== "string") throw new TypeError(`${label} must be String.`);
-    return value;
+    if (!value || value.kind !== "string") throw new TypeError(`${label} must be String.`);
+    return value.value;
   };
   const tagText = (value, label) => {
-    if (!isCalcitTag(value)) throw new TypeError(`${label} must be Tag.`);
+    if (!value || value.kind !== "tag") throw new TypeError(`${label} must be Tag.`);
     return value.value;
   };
   const modules = value => {
-    if (!isCalcitList(value)) throw new TypeError("modules must be List<String>.");
-    return Array.from({ length: listCount(value) }, (_, index) => text(listAt(value, index), "module"));
+    if (!value || value.kind !== "list") throw new TypeError("modules must be List<String>.");
+    return value.items.map(item => text(item, "module"));
   };
   const root = fields(settings, "project settings");
   for (const key of root.keys()) if (!["configs", "entries"].includes(key)) throw new Error(`Unsupported project setting ${key}.`);
   const configs = fields(root.get("configs"), "configs");
-  if (configs.has("version") && configs.get("version") !== current.version) {
-    throw new Error("Project version is managed by deps.cirru; use caps version set and reload the project.");
+  if (configs.has("version")) {
+    const version = configs.get("version");
+    if (!version || version.kind !== "string" || version.value !== current.version) {
+      throw new Error("Project version is managed by deps.cirru; use caps version set and reload the project.");
+    }
   }
   const desired = root.get("entries");
-  if (!isCalcitMap(desired)) throw new TypeError("entries must be Map<String, Map<Tag, Dynamic>>.");
-  const next = new Map(desired.pairs().map(([name, value]) => [text(name, "entry name"), fields(value, "entry")]));
+  if (!desired || desired.kind !== "map") throw new TypeError("entries must be Map<String, Map<Tag, Dynamic>>.");
+  const next = new Map(desired.pairs.map(([name, value]) => [text(name, "entry name"), fields(value, "entry")]));
   if (next.has("default")) throw new Error("Edit the default entry in configs, not entries.");
   next.set("default", configs);
   const previous = new Map(current.entries.map(entry => [entry.name, entry]));
@@ -328,7 +322,8 @@ function planConfiguration(current, settings) {
     if (old && init !== old.init_fn) operations.push(["config", "set", ...scope, "init-fn", init]);
     if (old && reload !== old.reload_fn) operations.push(["config", "set", ...scope, "reload-fn", reload]);
     if (requested.has("target")) {
-      const target = requested.get("target") === null ? null : tagText(requested.get("target"), "target");
+      const rawTarget = requested.get("target");
+      const target = rawTarget && rawTarget.kind === "null" ? null : tagText(rawTarget, "target");
       if (target !== oldTarget) operations.push(target === null ? ["config", "unset", ...scope, "target"] : ["config", "set", ...scope, "target", target]);
     } else if (old && old.target !== null && mode !== old.mode) {
       operations.push(["config", "set", ...scope, "target", old.target]);
