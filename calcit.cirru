@@ -1238,9 +1238,9 @@
                     :color $ hsl 0 0 60
                   code $ {} $ :inner-text (format-cirru-edn configs)
                 comp-entries states entries
-                .render modules-plugin
-                .render init-fn-plugin
-                .render reload-fn-plugin
+                .ui modules-plugin
+                .ui init-fn-plugin
+                .ui reload-fn-plugin
           :schema $ quote $ Fn app.client-updater/States (Map Tag app.schema/WireValue)
             Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
@@ -1274,7 +1274,7 @@
                         (:err err) (eprintln err)
                       , &unit
                     , &unit
-                .render plugin
+                .ui plugin
           :schema $ quote $ Fn app.client-updater/States
             Map String $ Map Tag app.schema/WireValue
             -> respo.schema/Component
@@ -1336,9 +1336,10 @@
                 div ({}) (comp-about)
               (:some store)
                 let
-                    state $ match (get states :data)
-                      (:some v) v
-                      (:none) (app.util/empty-wire-map)
+                    states $ bind-states-value-op states $ fn (cursor next-state)
+                      app.schema/DispatchOp :states
+                        decode-map-as cursor $ List app.schema/WireValue
+                        decode-map-as next-state app.schema/WireValue
                     session $ match (get store :session)
                       (:some v)
                         decode-map-as v $ Map Tag app.schema/WireValue
@@ -1514,6 +1515,7 @@
           app.comp.graph :refer $ comp-deps-graph
           app.schema :as app-schema
           app.util :as app-util
+          respo.hooks :refer $ bind-states-value-op
     'app.comp.draft-box $ %{} 'FileEntry
       :defs $ {}
         'comp-draft-box $ %{} 'CodeEntry
@@ -2504,7 +2506,7 @@
                       , |Guest
                     , :profile router-name $ fn (e d!)
                       d! $ app.updater.router/route-op $ app.updater.router/Route :profile
-                .render broadcast-plugin
+                .ui broadcast-plugin
           :schema $ quote $ Fn app.client-updater/States Tag Bool (Map Tag app.schema/WireValue) (-> respo.schema/Component) (:features :io :state) (:open :decode)
         'css-entry $ %{} 'CodeEntry
           :code $ quote $ defstyle css-entry
@@ -2984,7 +2986,7 @@
                   if no-doc? (<> "|no doc")
                     div ({})
                       comp-md-block doc $ {}
-                .render plugin
+                .ui plugin
           :schema $ quote $ Fn app.client-updater/States app.schema/CodeEntry app.bookmark/%bookmark (-> respo.schema/Component) (:features :io :state)
         'comp-local-link $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-local-link (ns-name def-name)
@@ -3330,10 +3332,10 @@
                             app.schema/read-optional-text $ get member :nickname
                             , |
                           , style-watcher
-                .render confirm-delete-plugin
-                .render confirm-reset-plugin
-                .render rename-plugin
-                .render add-plugin
+                .ui confirm-delete-plugin
+                .ui confirm-reset-plugin
+                .ui rename-plugin
+                .ui add-plugin
                 render-replace-plugin replace-plugin
           :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Bool) app.client-updater/States (Map Tag app.schema/WireValue) app.bookmark/%bookmark (Option Tag)
             Fn
@@ -3771,9 +3773,9 @@
                                 .show confirm-remove-plugin d! $ fn () $ d! (app.schema/DispatchOp :ir/remove-def def-text)
                                 , &unit
                             comp-i :x 12 $ hsl 0 0 80 0.5
-                          .render confirm-remove-plugin
-                .render duplicate-plugin
-                .render add-plugin
+                          .ui confirm-remove-plugin
+                .ui duplicate-plugin
+                .ui add-plugin
           :schema $ quote $ Fn app.client-updater/States String (Map String String) (Set app.bookmark/%bookmark) (-> respo.schema/Component) (:features :io :state)
         'comp-namespace-list $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-namespace-list (states ns-dict selected-ns ns-highlights)
@@ -3820,7 +3822,7 @@
                       let[] (ns-text ns-doc) pair $ [] ns-text $ comp-ns-entry (>> states ns-text) ns-text ns-doc
                         = selected-ns $ Some ns-text
                         , ns-highlights
-                .render plugin-add-ns
+                .ui plugin-add-ns
           :schema $ quote $ Fn app.client-updater/States (Map String String) (Option String) (Set String) (-> respo.schema/Component) (:features :io :state)
         'comp-ns-entry $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-ns-entry (states ns-text ns-doc selected? ns-highlights)
@@ -3862,7 +3864,7 @@
                       .show plugin-rm-ns d! $ fn () $ d! (app.schema/DispatchOp :ir/remove-ns ns-text)
                       , &unit
                   comp-i :x 12 $ hsl 0 0 80 0.6
-                .render plugin-rm-ns
+                .ui plugin-rm-ns
           :schema $ quote $ Fn app.client-updater/States String String Bool (Set String) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-page-files $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-page-files (states selected-ns router-data)
@@ -4385,7 +4387,7 @@
                   space-y 80
                   div ({})
                     button $ {} (:inner-text "|Log out") (:class-name style/button) (:on-click on-log-out)
-                  .render rename-plugin
+                  .ui rename-plugin
                 div
                   {} (:class-name css/flex)
                     :style $ {} $ :flex 3
