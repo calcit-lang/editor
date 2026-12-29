@@ -222,26 +222,32 @@
                     (:list items)
                       if
                         &>= (count items) 2
-                        match
-                          .unwrap $ get items 0
-                          (:tag tag-name)
-                            if (= tag-name |snapshot)
-                              match
-                                .unwrap $ get items 1
-                                (:string payload)
-                                  match
-                                    try-parse-cirru-edn-as payload $ Map Tag app.schema/WireValue
-                                    (:ok next-store)
-                                      let
-                                          prev @*store
-                                        reset! *store $ Some next-store
-                                        on-store-change! (Some next-store) prev
-                                        , &unit
-                                    (:err err)
-                                      do (eprintln |Failed-to-decode-snapshot: err) &unit
-                                _ $ do (eprintln "|Expected snapshot payload string") &unit
-                              do (eprintln "|Unknown op tag:" tag-name) &unit
-                          _ $ do (eprintln "|Unknown op:" data) &unit
+                        match (get items 0)
+                          (:some first-item)
+                            match first-item
+                              (:tag tag-name)
+                                if (= tag-name |snapshot)
+                                  match (get items 1)
+                                    (:some second-item)
+                                      match second-item
+                                        (:string payload)
+                                          match
+                                            try-parse-cirru-edn-as payload $ Map Tag app.schema/WireValue
+                                            (:ok next-store)
+                                              let
+                                                  prev @*store
+                                                reset! *store $ Some next-store
+                                                on-store-change! (Some next-store) prev
+                                                , &unit
+                                            (:err err)
+                                              do (eprintln |Failed-to-decode-snapshot: err) &unit
+                                        _ $ do (eprintln "|Expected snapshot payload string") &unit
+                                    (:none)
+                                      do (eprintln "|Unknown op:" data) &unit
+                                  do (eprintln "|Unknown op tag:" tag-name) &unit
+                              _ $ do (eprintln "|Unknown op:" data) &unit
+                          (:none)
+                            do (eprintln "|Unknown op:" data) &unit
                         do (eprintln "|Unknown op:" data) &unit
                     _ $ do (eprintln "|Unknown op:" data) &unit
               ws-edn.client/ws-connect-typed! (ws-host)
@@ -1392,7 +1398,7 @@
                                   .unwrap-or (get store :user) (app.util/empty-wire-map)
                                   Map Tag app.schema/WireValue
                                 decode-map-as
-                                  .unwrap $ get session :id
+                                  .unwrap-or (get session :id) |
                                   , String
                                 decode-map-as d $ Map Tag app.schema/WireValue
                           (:files d)
@@ -1650,7 +1656,10 @@
               if
                 not= 1 $ .len forms
                 raise "|Draft requires exactly one Cirru expression; other forms were not saved."
-                .unwrap $ first forms
+                match (first forms)
+                  (:some form) form
+                  (:none)
+                    raise "|Draft requires exactly one Cirru expression; other forms were not saved."
           :schema $ quote $ Fn String
             -> $ List app.schema/CirruSyntax
           :tests $ [] $ %{} 'TestEntry (:name |one-expression-roundtrip-and-empty-draft-state)
@@ -1776,30 +1785,31 @@
                       List $ Tuple String respo.schema/Component
                     children sorted-children
                     prev-mode :inline
-                  if (empty? children) result $ let[] (k child)
-                    .unwrap $ first children
-                    let
-                        child-coord $ conj coord k
-                        partial-others $ filter others $ fn (x) (coord-contains? x child-coord)
-                        mode $ match child
-                          (app.schema/CirruLeafShape _leaf) :inline
-                          (app.schema/CirruExprShape nested)
-                            if (expr-many-items? nested 6) :block $ match prev-mode (:inline :inline-block)
-                              :inline-block $ if (expr-many-items? nested 2) :block :inline-block
-                              _ :block
-                        rendered $ match child
-                          (app.schema/CirruLeafShape leaf)
-                            comp-leaf (>> states k) leaf focus child-coord (includes? partial-others child-coord)
-                              = first-id $ Some k
-                              , readonly? picker-mode? theme
-                          (app.schema/CirruExprShape nested)
-                            comp-expr (>> states k) nested focus child-coord partial-others
-                              = last-id $ Some k
-                              , mode readonly? picker-mode? theme $ inc depth
-                      recur
-                        conj result $ assert-type ([] k rendered) (Tuple String respo.schema/Component)
-                        rest children
-                        , mode
+                  match (first children)
+                    (:none) result
+                    (:some pair)
+                      let[] (k child) pair $ let
+                          child-coord $ conj coord k
+                          partial-others $ filter others $ fn (x) (coord-contains? x child-coord)
+                          mode $ match child
+                            (app.schema/CirruLeafShape _leaf) :inline
+                            (app.schema/CirruExprShape nested)
+                              if (expr-many-items? nested 6) :block $ match prev-mode (:inline :inline-block)
+                                :inline-block $ if (expr-many-items? nested 2) :block :inline-block
+                                _ :block
+                          rendered $ match child
+                            (app.schema/CirruLeafShape leaf)
+                              comp-leaf (>> states k) leaf focus child-coord (includes? partial-others child-coord)
+                                = first-id $ Some k
+                                , readonly? picker-mode? theme
+                            (app.schema/CirruExprShape nested)
+                              comp-expr (>> states k) nested focus child-coord partial-others
+                                = last-id $ Some k
+                                , mode readonly? picker-mode? theme $ inc depth
+                        recur
+                          conj result $ assert-type ([] k rendered) (Tuple String respo.schema/Component)
+                          rest children
+                          , mode
           :schema $ quote $ Fn app.client-updater/States app.schema/CirruExprShape (List String) (List String)
             Set $ List String
             , Bool Tag Bool Bool Tag Number (-> respo.schema/Component) (:features :io :js-ffi :state)
@@ -2171,9 +2181,11 @@
                 pair $ split init-fn |/
                 that-ns $ .unwrap-or (.get pair 0) |
                 that-def $ .unwrap-or (.get pair 1) |
-                cursor $ decode-map-as
-                  .unwrap $ app.schema/map-field states :cursor
-                  List respo.schema/CoordKey
+                cursor $ match (app.schema/map-field states :cursor)
+                  (:some c)
+                    decode-map-as c $ List respo.schema/CoordKey
+                  (:none)
+                    assert-type ([]) (List respo.schema/CoordKey)
                 state $ match (app.schema/map-field states :data)
                   (:some present)
                     decode-map-as present $ Map Tag String
@@ -2637,8 +2649,8 @@
                     js-nullish->option $ :alt? e
                     , false
                   selection $ js-ffi.browser/text-selection $ js-ffi.browser/text-selection-host (.-target event)
-                  selection-start $ .unwrap $ :start selection
-                  selection-end $ .unwrap $ :end selection
+                  selection-start $ .unwrap-or (:start selection) 0
+                  selection-end $ .unwrap-or (:end selection) 0
                   selected? $ not= selection-start selection-end
                   text $ if
                     > (:at state) (:at leaf)
@@ -2832,13 +2844,13 @@
                     -> $ Tuple String respo.schema/Element
                   let
                       id $ decode-map-as
-                        .unwrap $ get msg :id
+                        .unwrap-or (get msg :id) |
                         , String
                       text $ decode-map-as
                         .unwrap-or (get msg :text) |
                         , String
                       time $ decode-map-as
-                        .unwrap $ get msg :time
+                        .unwrap-or (get msg :time) 0
                         , Number
                       formatted $ let
                           dayjs-fn $ js-cast Dayjs $ Fn Number (-> app.comp.messages/DayjsFormatHost)
@@ -3892,18 +3904,17 @@
                       assert-type ({}) (Map String String)
                   , selected-ns ns-highlights
                 space-x 24
-                if (.some? selected-ns)
-                  div ({})
-                    comp-file
-                      >> states $ .unwrap selected-ns
-                      .unwrap selected-ns
-                      match (get router-data :defs-dict)
-                        (:some v)
-                          decode-map-as v $ Map String String
-                        (:none)
-                          assert-type ({}) (Map String String)
-                      , highlights
-                  render-empty
+                match selected-ns
+                  (:some ns-name)
+                    div ({})
+                      comp-file (>> states ns-name) ns-name
+                        match (get router-data :defs-dict)
+                          (:some v)
+                            decode-map-as v $ Map String String
+                          (:none)
+                            assert-type ({}) (Map String String)
+                        , highlights
+                  (:none) (render-empty)
                 space-x 32
                 comp-changed-files (>> states :files)
                   match (get router-data :changed-files)
@@ -5293,8 +5304,11 @@
               node-at-path self pp
             .nth $ fn (self idx)
               fn-type $ Fn CirruExprShape Number $ -> (Option app.schema/CirruNode)
-              get (:data self)
-                .unwrap $ bisection/key-nth (:data self) idx
+              match
+                bisection/key-nth (:data self) idx
+                (:some k)
+                  get (:data self) k
+                (:none) None
             .append $ fn (self x)
               fn-type $ Fn CirruExprShape app.schema/CirruNode $ -> CirruExprShape
               update-expr-data self $ fn (d)
@@ -5323,18 +5337,21 @@
               fn-type $ Fn CirruExprShape
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
                 -> CirruExprShape
-              update-expr-data-at self
-                .unwrap $ last $ sort
+              match
+                last $ sort
                   .to-list $ keys $ :data self
                   , &compare
-                , f
+                (:some k) (update-expr-data-at self k f)
+                (:none) (raise "|Cannot update-last on empty expression")
             .update-nth $ fn (self idx f)
               fn-type $ Fn CirruExprShape Number
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
                 -> CirruExprShape
-              update-expr-data-at self
-                .unwrap $ bisection/key-nth (:data self) idx
-                , f
+              match
+                bisection/key-nth (:data self) idx
+                (:some k) (update-expr-data-at self k f)
+                (:none)
+                  raise $ str "|Missing nth key in expression: " idx
             .update $ fn (self p f)
               fn-type $ Fn CirruExprShape String
                 Fn app.schema/CirruNode $ -> app.schema/CirruNode
@@ -5372,10 +5389,15 @@
                 dissoc d p
             .dissoc-nth $ fn (self idx)
               fn-type $ Fn CirruExprShape Number $ -> CirruExprShape
-              update-expr-data self $ fn (d)
-                fn-type $ Fn (Map String app.schema/CirruNode)
-                  -> $ Map String app.schema/CirruNode
-                dissoc d $ .unwrap $ bisection/key-nth (:data self) idx
+              match
+                bisection/key-nth (:data self) idx
+                (:some k)
+                  update-expr-data self $ fn (d)
+                    fn-type $ Fn (Map String app.schema/CirruNode)
+                      -> $ Map String app.schema/CirruNode
+                    dissoc d k
+                (:none)
+                  raise $ str "|Missing nth key in expression: " idx
             .assoc-in $ fn (self pp x)
               fn-type $ Fn CirruExprShape (List String) app.schema/CirruNode $ -> CirruExprShape
               assoc-node-path self pp x
@@ -5693,31 +5715,41 @@
           :schema $ quote UnionDef
         'append-node-path $ %{} 'CodeEntry
           :code $ quote $ defn append-node-path (expr path node)
-            if (empty? path) (raise |Expected-nonempty-node-path)
-              let
-                  key $ .unwrap $ first path
-                  remaining $ rest path
-                if (empty? remaining)
-                  assoc expr :data $ bisection/assoc-append (:data expr) node
-                  match
-                    .unwrap $ get (:data expr) key
-                    (app.schema/CirruExprShape child)
-                      assoc expr :data $ assoc (:data expr) key $ append-node-path child remaining node
-                    (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
+            match (first path)
+              (:none) (raise |Expected-nonempty-node-path)
+              (:some key)
+                let
+                    remaining $ rest path
+                  if (empty? remaining)
+                    assoc expr :data $ bisection/assoc-append (:data expr) node
+                    match
+                      get (:data expr) key
+                      (:none)
+                        raise $ str "|Missing child key: " key
+                      (:some child-node)
+                        match child-node
+                          (app.schema/CirruExprShape child)
+                            assoc expr :data $ assoc (:data expr) key $ append-node-path child remaining node
+                          (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
           :schema $ quote $ Fn CirruExprShape (List String) CirruNode (-> CirruExprShape)
         'assoc-node-path $ %{} 'CodeEntry
           :code $ quote $ defn assoc-node-path (expr path node)
-            if (empty? path) (raise |Expected-nonempty-node-path)
-              let
-                  key $ .unwrap $ first path
-                  remaining $ rest path
-                if (empty? remaining)
-                  assoc expr :data $ assoc (:data expr) key node
-                  match
-                    .unwrap $ get (:data expr) key
-                    (app.schema/CirruExprShape child)
-                      assoc expr :data $ assoc (:data expr) key $ assoc-node-path child remaining node
-                    (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
+            match (first path)
+              (:none) (raise |Expected-nonempty-node-path)
+              (:some key)
+                let
+                    remaining $ rest path
+                  if (empty? remaining)
+                    assoc expr :data $ assoc (:data expr) key node
+                    match
+                      get (:data expr) key
+                      (:none)
+                        raise $ str "|Missing child key: " key
+                      (:some child-node)
+                        match child-node
+                          (app.schema/CirruExprShape child)
+                            assoc expr :data $ assoc (:data expr) key $ assoc-node-path child remaining node
+                          (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
           :schema $ quote $ Fn CirruExprShape (List String) CirruNode (-> CirruExprShape)
         'cirru-compact $ %{} 'CodeEntry
           :doc "|a cloned version of tree->cirru to simplify dependency issues"
@@ -5736,23 +5768,31 @@
                   (app.schema/CirruLeafShape _leaf) false
                   (app.schema/CirruExprShape other)
                     let
-                        self-keys $ sort
-                          .to-list $ keys $ :data expr
-                          , &compare
-                        other-keys $ sort
-                          .to-list $ keys $ :data other
-                          , &compare
+                        self-pairs $ sort
+                          &map:to-list $ :data expr
+                          fn (p1 p2)
+                            fn-type $ Fn (Tuple String CirruNode) (Tuple String CirruNode) (-> Number)
+                            &compare (nth p1 0) (nth p2 0)
+                        other-pairs $ sort
+                          &map:to-list $ :data other
+                          fn (p1 p2)
+                            fn-type $ Fn (Tuple String CirruNode) (Tuple String CirruNode) (-> Number)
+                            &compare (nth p1 0) (nth p2 0)
                       if
-                        = (.len self-keys) (.len other-keys)
-                        every?
-                          range $ .len self-keys
-                          fn (idx)
-                            fn-type $ Fn Number $ -> Bool
-                            cirru-node-equal?
-                              .unwrap $ get (:data expr)
-                                .unwrap $ nth self-keys idx
-                              .unwrap $ get (:data other)
-                                .unwrap $ nth other-keys idx
+                        = (.len self-pairs) (.len other-pairs)
+                        loop
+                            xs self-pairs
+                            ys other-pairs
+                          match (first xs)
+                            (:none) true
+                            (:some x)
+                              match (first ys)
+                                (:none) false
+                                (:some y)
+                                  if
+                                    cirru-node-equal? (nth x 1) (nth y 1)
+                                    recur (rest xs) (rest ys)
+                                    , false
                         , false
           :schema $ quote $ Fn CirruNode CirruNode (-> Bool)
         'configs $ %{} 'CodeEntry
@@ -5779,44 +5819,56 @@
           :schema $ quote $ Map Tag WireValue
         'dispatch-node-commands $ %{} 'CodeEntry
           :code $ quote $ defn dispatch-node-commands (expr commands)
-            if (empty? commands) (raise |Expected-nonempty-node-commands)
-              let
-                  more $ rest commands
-                match
-                  .unwrap $ first commands
-                  (:update key)
-                    match
-                      .unwrap $ get (:data expr) key
-                      (app.schema/CirruExprShape child)
-                        assoc expr :data $ assoc (:data expr) key $ dispatch-node-commands child more
-                      (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
-                  (:update-last)
-                    let
-                        key $ .unwrap $ last
-                          sort
-                            .to-list $ keys $ :data expr
-                            , &compare
-                      dispatch-node-commands expr $ prepend more $ NodeCommand :update key
-                  (:update-nth idx)
-                    let
-                        key $ .unwrap $ bisection/key-nth (:data expr) idx
-                      dispatch-node-commands expr $ prepend more $ NodeCommand :update key
-                  (:replace node) node
-                  (:dissoc key)
-                    assoc expr :data $ dissoc (:data expr) key
-                  (:assoc key node)
-                    assoc expr :data $ assoc (:data expr) key node
-                  (:append node)
-                    assoc expr :data $ bisection/assoc-append (:data expr) node
-                  (:prepend node)
-                    assoc expr :data $ bisection/assoc-prepend (:data expr) node
+            match (first commands)
+              (:none) (raise |Expected-nonempty-node-commands)
+              (:some cmd)
+                let
+                    more $ rest commands
+                  match cmd
+                    (:update key)
+                      match
+                        get (:data expr) key
+                        (:none)
+                          raise $ str "|Missing child key: " key
+                        (:some child-node)
+                          match child-node
+                            (app.schema/CirruExprShape child)
+                              assoc expr :data $ assoc (:data expr) key $ dispatch-node-commands child more
+                            (app.schema/CirruLeafShape _leaf) (raise |Expected-expression-child)
+                    (:update-last)
+                      match
+                        last $ sort
+                          .to-list $ keys $ :data expr
+                          , &compare
+                        (:none) (raise |Cannot-update-last-on-empty-expression)
+                        (:some key)
+                          dispatch-node-commands expr $ prepend more $ NodeCommand :update key
+                    (:update-nth idx)
+                      match
+                        bisection/key-nth (:data expr) idx
+                        (:none)
+                          raise $ str "|Missing nth key: " idx
+                        (:some key)
+                          dispatch-node-commands expr $ prepend more $ NodeCommand :update key
+                    (:replace node) node
+                    (:dissoc key)
+                      assoc expr :data $ dissoc (:data expr) key
+                    (:assoc key node)
+                      assoc expr :data $ assoc (:data expr) key node
+                    (:append node)
+                      assoc expr :data $ bisection/assoc-append (:data expr) node
+                    (:prepend node)
+                      assoc expr :data $ bisection/assoc-prepend (:data expr) node
           :schema $ quote $ Fn CirruExprShape (List NodeCommand) (-> CirruNode)
         'expr->syntax $ %{} 'CodeEntry
           :code $ quote $ defn expr->syntax (expr)
-            -> (:data expr) keys .to-list (sort &compare)
-              map $ fn (key)
-                fn-type $ Fn String $ -> CirruSyntax
-                node->syntax $ .unwrap $ get (:data expr) key
+            -> (:data expr) &map:to-list
+              sort $ fn (p1 p2)
+                fn-type $ Fn (Tuple String CirruNode) (Tuple String CirruNode) (-> Number)
+                &compare (nth p1 0) (nth p2 0)
+              map $ fn (pair)
+                fn-type $ Fn (Tuple String CirruNode) (-> CirruSyntax)
+                node->syntax $ nth pair 1
           :schema $ quote $ Fn CirruExprShape
             -> $ List CirruSyntax
         'find-node-path $ %{} 'CodeEntry
@@ -5824,39 +5876,38 @@
           :code $ quote $ defn find-node-path (expr target base follow)
             if (cirru-node-equal? expr target) (Some base)
               loop
-                  pairs $ map
-                    sort
-                      .to-list $ keys $ :data expr
-                      , &compare
-                    fn (key)
-                      fn-type $ Fn String $ -> (Tuple String app.schema/CirruNode)
-                      [] key $ .unwrap $ get (:data expr) key
-                if (empty? pairs) None $ let[] (key child)
-                  .unwrap $ first pairs
-                  let
-                      followed? $ match follow
-                        (:none) true
-                        (:some text)
-                          match
-                            first $ rest pairs
-                            (:none) false
-                            (:some next-pair)
-                              let[] (_key sibling) next-pair $ match sibling
-                                (app.schema/CirruLeafShape leaf)
-                                  = text $ :text leaf
-                                (app.schema/CirruExprShape _expr) false
-                    if
-                      and (cirru-node-equal? child target) followed?
-                      Some $ conj base key
-                      match child
-                        (app.schema/CirruLeafShape _leaf)
-                          recur $ rest pairs
-                        (app.schema/CirruExprShape nested)
-                          match
-                            find-node-path nested target (conj base key) follow
-                            (:some found) (Some found)
-                            (:none)
-                              recur $ rest pairs
+                  pairs $ sort
+                    &map:to-list $ :data expr
+                    fn (p1 p2)
+                      fn-type $ Fn (Tuple String app.schema/CirruNode) (Tuple String app.schema/CirruNode) (-> Number)
+                      &compare (nth p1 0) (nth p2 0)
+                match (first pairs)
+                  (:none) None
+                  (:some pair)
+                    let[] (key child) pair $ let
+                        followed? $ match follow
+                          (:none) true
+                          (:some text)
+                            match
+                              first $ rest pairs
+                              (:none) false
+                              (:some next-pair)
+                                let[] (_key sibling) next-pair $ match sibling
+                                  (app.schema/CirruLeafShape leaf)
+                                    = text $ :text leaf
+                                  (app.schema/CirruExprShape _expr) false
+                      if
+                        and (cirru-node-equal? child target) followed?
+                        Some $ conj base key
+                        match child
+                          (app.schema/CirruLeafShape _leaf)
+                            recur $ rest pairs
+                          (app.schema/CirruExprShape nested)
+                            match
+                              find-node-path nested target (conj base key) follow
+                              (:some found) (Some found)
+                              (:none)
+                                recur $ rest pairs
           :schema $ quote $ Fn CirruExprShape CirruNode (List String) (Option String)
             -> $ Option $ List String
         'internal-entry-fields $ %{} 'CodeEntry
@@ -5900,16 +5951,17 @@
               :tags $ #{} :unit
         'node-at-path $ %{} 'CodeEntry
           :code $ quote $ defn node-at-path (node path)
-            if (empty? path) (Some node)
-              match node
-                (app.schema/CirruLeafShape _leaf) None
-                (app.schema/CirruExprShape expr)
-                  match
-                    get (:data expr)
-                      .unwrap $ first path
-                    (:some child)
-                      node-at-path child $ rest path
-                    (:none) None
+            match (first path)
+              (:none) (Some node)
+              (:some key)
+                match node
+                  (app.schema/CirruLeafShape _leaf) None
+                  (app.schema/CirruExprShape expr)
+                    match
+                      get (:data expr) key
+                      (:some child)
+                        node-at-path child $ rest path
+                      (:none) None
           :schema $ quote $ Fn CirruNode (List String)
             -> $ Option CirruNode
         'open-state-fields $ %{} 'CodeEntry
@@ -5973,10 +6025,12 @@
               (:err _e)
                 let
                     fields $ internal-entry-fields raw :CodeEntry
-                    doc $ decode-map-as
-                      .unwrap $ get fields :doc
-                      , 'String
-                    code $ read-node $ .unwrap (get fields :code)
+                    doc $ match (get fields :doc)
+                      (:some v) (decode-map-as v 'String)
+                      (:none) (raise |Missing-doc-in-CodeEntry)
+                    code $ match (get fields :code)
+                      (:some v) (read-node v)
+                      (:none) (raise |Missing-code-in-CodeEntry)
                     examples $ match (get fields :examples)
                       (:some ex)
                         decode-map-as ex $ List app.schema/WireValue
@@ -6024,10 +6078,13 @@
               (:err _e)
                 let
                     fields $ internal-entry-fields raw :FileEntry
-                    definitions $ decode-map-as
-                      .unwrap $ get fields :defs
-                      Map String app.schema/WireValue
-                    ns-entry $ read-code-entry $ .unwrap (get fields :ns)
+                    definitions $ match (get fields :defs)
+                      (:some v)
+                        decode-map-as v $ Map String app.schema/WireValue
+                      (:none) (raise |Missing-defs-in-FileEntry)
+                    ns-entry $ match (get fields :ns)
+                      (:some v) (read-code-entry v)
+                      (:none) (raise |Missing-ns-in-FileEntry)
                     defs $ filter-map-kv definitions $ fn (name entry)
                       fn-type $ Fn String WireValue $ -> (MapEntryDecision String CodeEntry)
                       MapEntryDecision :keep name $ read-code-entry entry
@@ -6055,28 +6112,27 @@
                 match (try-struct->map raw)
                   (:some fields)
                     let
-                        at $ decode-map-as
-                          .unwrap $ get fields :at
-                          , 'Number
-                        by $ decode-map-as
-                          .unwrap $ get fields :by
-                          , 'String
-                      if (contains? fields :text)
-                        let
-                            text $ decode-map-as
-                              .unwrap $ get fields :text
-                              , 'String
-                          assert-type (CirruLeafShape :at at :by by :text text) CirruNode
-                        if (contains? fields :data)
+                        at $ match (get fields :at)
+                          (:some v) (decode-map-as v 'Number)
+                          (:none) (raise |Missing-at-in-Cirru-node)
+                        by $ match (get fields :by)
+                          (:some v) (decode-map-as v 'String)
+                          (:none) (raise |Missing-by-in-Cirru-node)
+                      match (get fields :text)
+                        (:some raw-text)
                           let
-                              raw-data $ decode-map-as
-                                .unwrap $ get fields :data
-                                Map String Dynamic
-                              data $ filter-map-kv raw-data $ fn (key child)
-                                fn-type $ Fn String Dynamic $ -> (MapEntryDecision String app.schema/CirruNode)
-                                MapEntryDecision :keep key $ read-node child
-                            assert-type (CirruExprShape :at at :by by :data data) CirruNode
-                          raise |Unknown-Cirru-node-kind
+                              text $ decode-map-as raw-text 'String
+                            assert-type (CirruLeafShape :at at :by by :text text) CirruNode
+                        (:none)
+                          match (get fields :data)
+                            (:some raw-data-val)
+                              let
+                                  raw-data $ decode-map-as raw-data-val $ Map String Dynamic
+                                  data $ filter-map-kv raw-data $ fn (key child)
+                                    fn-type $ Fn String Dynamic $ -> (MapEntryDecision String app.schema/CirruNode)
+                                    MapEntryDecision :keep key $ read-node child
+                                assert-type (CirruExprShape :at at :by by :data data) CirruNode
+                            (:none) (raise |Unknown-Cirru-node-kind)
                   (:none) (raise |Expected-Cirru-node-Struct)
           :schema $ quote $ Fn Raw (-> CirruNode) (:generics Raw) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |checked-wire-recovery-keeps-local-identity)
@@ -6214,12 +6270,13 @@
                     result $ {}
                     remaining children
                     next-id bisection-core/mid-id
-                  if (empty? remaining) result $ recur
-                    assoc result next-id $ syntax->node
-                      .unwrap $ first remaining
-                      , author timestamp
-                    rest remaining
-                    bisection-core/bisect next-id bisection-core/max-id
+                  match (first remaining)
+                    (:none) result
+                    (:some item)
+                      recur
+                        assoc result next-id $ syntax->node item author timestamp
+                        rest remaining
+                        bisection-core/bisect next-id bisection-core/max-id
           :schema $ quote $ Fn CirruSyntax String Number (-> CirruNode)
         'update-expr-data $ %{} 'CodeEntry
           :code $ quote $ defn update-expr-data (self f)
@@ -6445,9 +6502,10 @@
             let
                 fallback $ fn ()
                   fn-type $ Fn $ -> Number
-                  decode-map-as
-                    .unwrap $ get schema/configs key
-                    , Number
+                  match (get schema/configs key)
+                    (:some v) (decode-map-as v Number)
+                    (:none)
+                      raise $ str "|Missing default config port for key: " key
               match configured
                 (:none) (fallback)
                 (:some value)
@@ -6676,14 +6734,15 @@
                   fn-type $ Fn (Map String CirruNode) CirruNode $ -> (Map String CirruNode)
                   match item
                     (List pair)
-                      if
-                        &>= (count pair) 2
-                        match
-                          .unwrap $ get pair 0
-                          (String k)
-                            assoc acc k $ .unwrap $ get pair 1
-                          _ acc
-                        , acc
+                      match (get pair 0)
+                        (:some k-node)
+                          match k-node
+                            (String k)
+                              match (get pair 1)
+                                (:some v) (assoc acc k v)
+                                (:none) acc
+                            _ acc
+                        (:none) acc
                     _ acc
           :schema $ quote $ Fn (List CirruNode) String
             -> $ Map String CirruNode
@@ -6696,26 +6755,28 @@
                   fn-type $ Fn CirruNode $ -> Bool
                   match item
                     (List pair)
-                      and
-                        &>= (count pair) 2
-                        cirru-leaf=?
-                          .unwrap $ get pair 0
-                          , field-key
+                      match (get pair 0)
+                        (:some k)
+                          and
+                            &>= (count pair) 2
+                            cirru-leaf=? k field-key
+                        (:none) false
                     _ false
                 updated $ map rest-items $ fn (item)
                   fn-type $ Fn CirruNode $ -> CirruNode
                   match item
                     (List pair)
-                      if
-                        and
-                          &>= (count pair) 2
-                          cirru-leaf=?
-                            .unwrap $ get pair 0
-                            , field-key
-                        assert-type
-                          [] (assert-type field-key CirruNode) new-val
-                          , CirruNode
-                        , item
+                      match (get pair 0)
+                        (:some k)
+                          if
+                            and
+                              &>= (count pair) 2
+                              cirru-leaf=? k field-key
+                            assert-type
+                              [] (assert-type field-key CirruNode) new-val
+                              , CirruNode
+                            , item
+                        (:none) item
                     _ item
               concat head $ if found updated $ conj updated
                 assert-type
@@ -6727,14 +6788,14 @@
           :code $ quote $ defn cirru-unquote-code (node)
             match node
               (List xs)
-                if
-                  and
-                    &>= (count xs) 2
-                    cirru-leaf=?
-                      .unwrap $ get xs 0
-                      , |quote
-                  .unwrap $ get xs 1
-                  raise |Expected-quote-expression
+                match (get xs 0)
+                  (:some head)
+                    if (cirru-leaf=? head |quote)
+                      match (get xs 1)
+                        (:some val) val
+                        (:none) (raise |Expected-quote-expression)
+                      raise |Expected-quote-expression
+                  (:none) (raise |Expected-quote-expression)
               _ $ raise |Expected-quote-expression
           :schema $ quote $ Fn CirruNode (-> schema/CirruSyntax)
         'cirru-unquote-string $ %{} 'CodeEntry
@@ -6820,16 +6881,30 @@
               (:ok root-val)
                 let
                     obj $ json-expect-object root-val
-                    revision $ json-expect-string $ .unwrap (get obj |revision)
-                    manifest-rev $ json-expect-string $ .unwrap (get obj |manifestRevision)
-                    source-config $ json-expect-string $ .unwrap (get obj |sourceConfig)
-                    pkg $ json-expect-string $ .unwrap (get obj |package)
-                    ver $ json-expect-string $ .unwrap (get obj |version)
+                    revision $ json-expect-string $ match (get obj |revision)
+                      (:some v) v
+                      (:none) (raise "|Missing revision in snapshot frame")
+                    manifest-rev $ json-expect-string $ match (get obj |manifestRevision)
+                      (:some v) v
+                      (:none) (raise "|Missing manifestRevision in snapshot frame")
+                    source-config $ json-expect-string $ match (get obj |sourceConfig)
+                      (:some v) v
+                      (:none) (raise "|Missing sourceConfig in snapshot frame")
+                    pkg $ json-expect-string $ match (get obj |package)
+                      (:some v) v
+                      (:none) (raise "|Missing package in snapshot frame")
+                    ver $ json-expect-string $ match (get obj |version)
+                      (:some v) v
+                      (:none) (raise "|Missing version in snapshot frame")
                     primary-map $ assoc
-                      json-entry->wire-map $ .unwrap $ get obj |primary
+                      json-entry->wire-map $ match (get obj |primary)
+                        (:some v) v
+                        (:none) (raise "|Missing primary in snapshot frame")
                       assert-type :version schema/WireValue
                       assert-type ver schema/WireValue
-                    entries-arr $ json-expect-array $ .unwrap (get obj |entries)
+                    entries-arr $ json-expect-array $ match (get obj |entries)
+                      (:some v) v
+                      (:none) (raise "|Missing entries in snapshot frame")
                     init-entries $ assert-type ({})
                       Map String $ Map schema/WireValue schema/WireValue
                     entries-map $ foldl entries-arr init-entries $ fn (acc item)
@@ -6839,23 +6914,41 @@
                           Map String $ Map schema/WireValue schema/WireValue
                       let
                           pair $ json-expect-array item
-                          name $ json-expect-string $ .unwrap (get pair 0)
-                          entry-val $ .unwrap $ get pair 1
+                          name $ json-expect-string $ match (get pair 0)
+                            (:some v) v
+                            (:none) (raise "|Missing entry name in snapshot frame")
+                          entry-val $ match (get pair 1)
+                            (:some v) v
+                            (:none) (raise "|Missing entry value in snapshot frame")
                         assoc acc name $ json-entry->wire-map entry-val
-                    views-arr $ json-expect-array $ .unwrap (get obj |namespaceViews)
+                    views-arr $ json-expect-array $ match (get obj |namespaceViews)
+                      (:some v) v
+                      (:none) (raise "|Missing namespaceViews in snapshot frame")
                     init-views $ assert-type ({}) (Map String String)
                     views-map $ foldl views-arr init-views $ fn (acc item)
                       fn-type $ Fn (Map String String) JsonValue $ -> (Map String String)
                       let
                           pair $ json-expect-array item
-                          name $ json-expect-string $ .unwrap (get pair 0)
-                          view $ json-expect-string $ .unwrap (get pair 1)
+                          name $ json-expect-string $ match (get pair 0)
+                            (:some v) v
+                            (:none) (raise "|Missing namespace name in snapshot frame")
+                          view $ json-expect-string $ match (get pair 1)
+                            (:some v) v
+                            (:none) (raise "|Missing namespace view in snapshot frame")
                         assoc acc name view
-                    tmpl-obj $ json-expect-object $ .unwrap (get obj |entryTemplates)
+                    tmpl-obj $ json-expect-object $ match (get obj |entryTemplates)
+                      (:some v) v
+                      (:none) (raise "|Missing entryTemplates in snapshot frame")
                     templates-map $ {}
-                      :file $ json-expect-string $ .unwrap (get tmpl-obj |file)
-                      :ns $ json-expect-string $ .unwrap (get tmpl-obj |ns)
-                      :def $ json-expect-string $ .unwrap (get tmpl-obj |def)
+                      :file $ json-expect-string $ match (get tmpl-obj |file)
+                        (:some v) v
+                        (:none) (raise "|Missing file template in snapshot frame")
+                      :ns $ json-expect-string $ match (get tmpl-obj |ns)
+                        (:some v) v
+                        (:none) (raise "|Missing ns template in snapshot frame")
+                      :def $ json-expect-string $ match (get tmpl-obj |def)
+                        (:some v) v
+                        (:none) (raise "|Missing def template in snapshot frame")
                     wire $ CliProjectWire :package pkg :namespace-views views-map :configs primary-map :entries entries-map :source-config source-config :source-revision revision :source-templates templates-map :source-manifest-revision manifest-rev
                   format-cirru-edn wire
           :schema $ quote $ Fn String (-> String)
@@ -6871,21 +6964,34 @@
         'export-cli-file $ %{} 'CodeEntry
           :code $ quote $ defn export-cli-file (file templates)
             let
-                view $ .unwrap-or (:source-view file)
-                  .unwrap $ get templates :file
+                view $ match (:source-view file)
+                  (:some v) v
+                  (:none)
+                    match (get templates :file)
+                      (:some t) t
+                      (:none) (raise "|Missing :file template")
                 parsed $ parse-cirru-list view
-                root-node $ .unwrap $ first parsed
+                root-node $ match (first parsed)
+                  (:some n) n
+                  (:none) (raise |Expected-official-namespace-view)
                 ns-node $ export-entry-cirru (:ns file)
-                  .unwrap $ get templates :ns
+                  match (get templates :ns)
+                    (:some t) t
+                    (:none) (raise "|Missing :ns template")
                   , |NsEntry
-                def-template $ .unwrap $ get templates :def
-                def-names $ sort
-                  .to-list $ keys $ :defs file
-                  , &compare
-                def-pairs $ map def-names $ fn (name)
-                  fn-type $ Fn String $ -> CirruNode
+                def-template $ match (get templates :def)
+                  (:some t) t
+                  (:none) (raise "|Missing :def template")
+                def-entries $ sort
+                  &map:to-list $ :defs file
+                  fn (a b)
+                    fn-type $ Fn (Tuple String schema/CodeEntry) (Tuple String schema/CodeEntry) (-> Number)
+                    &compare (nth a 0) (nth b 0)
+                def-pairs $ map def-entries $ fn (pair)
+                  fn-type $ Fn (Tuple String schema/CodeEntry) (-> CirruNode)
                   let
-                      entry $ .unwrap $ get (:defs file) name
+                      name $ nth pair 0
+                      entry $ nth pair 1
                       entry-node $ export-entry-cirru entry def-template |CodeEntry
                     assert-type
                       []
@@ -6913,7 +7019,9 @@
             let
                 view $ .unwrap-or (:source-entry entry) template-view
                 parsed $ parse-cirru-list view
-                root-node $ .unwrap $ first parsed
+                root-node $ match (first parsed)
+                  (:some n) n
+                  (:none) (raise |Expected-official-entry-view)
                 syntax $ schema/node->syntax $ :code entry
                 code-node $ assert-type
                   [] |quote $ assert-type syntax CirruNode
@@ -6934,13 +7042,19 @@
           :code $ quote $ defn extract-entry-templates-json (template-view)
             let
                 parsed $ parse-cirru-list template-view
-                root-node $ .unwrap $ first parsed
+                root-node $ match (first parsed)
+                  (:some n) n
+                  (:none) (raise "|Expected FileEntry expression in template view")
               match root-node
                 (List expr)
                   let
                       fields $ cirru-struct-fields expr |FileEntry
-                      ns-node $ .unwrap $ get fields |:ns
-                      defs-node $ .unwrap $ get fields |:defs
+                      ns-node $ match (get fields |:ns)
+                        (:some n) n
+                        (:none) (raise "|Missing :ns in FileEntry template")
+                      defs-node $ match (get fields |:defs)
+                        (:some n) n
+                        (:none) (raise "|Missing :defs in FileEntry template")
                       init-opt $ assert-type None $ Option CirruNode
                       def-opt $ match defs-node
                         (List def-items)
@@ -6951,18 +7065,13 @@
                               (:none)
                                 match item
                                   (List pair)
-                                    if
-                                      and
-                                        &>= (count pair) 2
-                                        or
-                                          cirru-leaf=?
-                                            .unwrap $ get pair 0
-                                            , |'entry-template
-                                          cirru-leaf=?
-                                            .unwrap $ get pair 0
-                                            , |entry-template
-                                      Some $ .unwrap $ get pair 1
-                                      , None
+                                    match (get pair 0)
+                                      (:some k)
+                                        if
+                                          or (cirru-leaf=? k |'entry-template) (cirru-leaf=? k |entry-template)
+                                          get pair 1
+                                          , None
+                                      (:none) None
                                   _ None
                         _ $ raise "|Expected :defs map in FileEntry template"
                       def-node $ match def-opt
@@ -6979,14 +7088,20 @@
           :code $ quote $ defn import-cli-file (view author timestamp)
             let
                 parsed $ parse-cirru-list view
-                root-node $ .unwrap $ first parsed
+                root-node $ match (first parsed)
+                  (:some n) n
+                  (:none) (raise |Expected-FileEntry-expression)
               match root-node
                 (List expr)
                   let
                       fields $ cirru-struct-fields expr |FileEntry
-                      ns-node $ .unwrap $ get fields |:ns
+                      ns-node $ match (get fields |:ns)
+                        (:some n) n
+                        (:none) (raise |Missing-ns-in-FileEntry)
                       ns-entry $ import-entry-cirru ns-node |NsEntry author timestamp
-                      defs-node $ .unwrap $ get fields |:defs
+                      defs-node $ match (get fields |:defs)
+                        (:some n) n
+                        (:none) (raise |Missing-defs-in-FileEntry)
                       defs $ match defs-node
                         (List def-items)
                           foldl (drop def-items 1)
@@ -6995,18 +7110,18 @@
                               fn-type $ Fn (Map String schema/CodeEntry) CirruNode $ -> (Map String schema/CodeEntry)
                               match item
                                 (List pair)
-                                  if
-                                    &>= (count pair) 2
-                                    match
-                                      .unwrap $ get pair 0
-                                      (String sym-leaf)
-                                        let
-                                            name $ if (.starts-with? sym-leaf |') (.slice sym-leaf 1) sym-leaf
-                                          assoc acc name $ import-entry-cirru
-                                            .unwrap $ get pair 1
-                                            , |CodeEntry author timestamp
-                                      _ acc
-                                    , acc
+                                  match (get pair 0)
+                                    (:some k-node)
+                                      match k-node
+                                        (String sym-leaf)
+                                          match (get pair 1)
+                                            (:some v-node)
+                                              let
+                                                  name $ if (.starts-with? sym-leaf |') (.slice sym-leaf 1) sym-leaf
+                                                assoc acc name $ import-entry-cirru v-node |CodeEntry author timestamp
+                                            (:none) acc
+                                        _ acc
+                                    (:none) acc
                                 _ acc
                         _ $ raise |Expected-defs-map-in-FileEntry
                       file $ schema/FileEntry :ns ns-entry :defs defs :source-view $ Some view
@@ -7063,10 +7178,12 @@
           :code $ quote $ defn import-entry (raw expected-name author timestamp)
             let
                 fields $ entry-fields raw expected-name
-                syntax $ .unwrap $ get fields :code
-                doc $ decode-map-as
-                  .unwrap $ get fields :doc
-                  , 'String
+                syntax $ match (get fields :code)
+                  (:some v) v
+                  (:none) (raise |Missing-code-in-entry)
+                doc $ match (get fields :doc)
+                  (:some v) (decode-map-as v 'String)
+                  (:none) (raise |Missing-doc-in-entry)
                 examples $ decode-map-as
                   .unwrap-or (get fields :examples) ([])
                   List app.schema/WireValue
@@ -7083,7 +7200,9 @@
                     doc $ match (get fields |:doc)
                       (:some doc-node) (cirru-unquote-string doc-node)
                       (:none) |
-                    syntax $ cirru-unquote-code $ .unwrap (get fields |:code)
+                    syntax $ cirru-unquote-code $ match (get fields |:code)
+                      (:some v) v
+                      (:none) (raise |Missing-code-in-entry)
                     examples $ match (get fields |:examples)
                       (:some ex-node)
                         match ex-node
@@ -7141,20 +7260,32 @@
           :code $ quote $ defn json-entry->wire-map (v)
             let
                 obj $ json-expect-object v
-                init-fn $ json-expect-string $ .unwrap (get obj |init_fn)
-                reload-fn $ json-expect-string $ .unwrap (get obj |reload_fn)
-                description $ json-expect-string $ .unwrap (get obj |description)
-                mode-str $ json-expect-string $ .unwrap (get obj |mode)
-                raw-modules $ json-expect-array $ .unwrap (get obj |modules)
+                init-fn $ json-expect-string $ match (get obj |init_fn)
+                  (:some x) x
+                  (:none) (raise "|Missing init_fn in entry")
+                reload-fn $ json-expect-string $ match (get obj |reload_fn)
+                  (:some x) x
+                  (:none) (raise "|Missing reload_fn in entry")
+                description $ json-expect-string $ match (get obj |description)
+                  (:some x) x
+                  (:none) (raise "|Missing description in entry")
+                mode-str $ json-expect-string $ match (get obj |mode)
+                  (:some x) x
+                  (:none) (raise "|Missing mode in entry")
+                raw-modules $ json-expect-array $ match (get obj |modules)
+                  (:some x) x
+                  (:none) (raise "|Missing modules in entry")
                 modules $ map raw-modules $ fn (item)
                   fn-type $ Fn JsonValue $ -> schema/WireValue
                   assert-type (json-expect-string item) schema/WireValue
-                target-val $ match
-                  .unwrap $ get obj |target
-                  (:null) (assert-type None schema/WireValue)
-                  (:string s)
-                    assert-type (to-tag s) schema/WireValue
-                  _ $ raise "|Expected string or null for entry target"
+                target-val $ match (get obj |target)
+                  (:none) (assert-type None schema/WireValue)
+                  (:some t)
+                    match t
+                      (:null) (assert-type None schema/WireValue)
+                      (:string s)
+                        assert-type (to-tag s) schema/WireValue
+                      _ $ raise "|Expected string or null for entry target"
                 base $ assert-type ({}) (Map schema/WireValue schema/WireValue)
               -> base
                 assoc (assert-type :init-fn schema/WireValue) (assert-type init-fn schema/WireValue)
@@ -7216,9 +7347,13 @@
                       and option-enum?
                         = (count xs) 4
                         or (cirru-leaf=? variant |'some) (cirru-leaf=? variant |:some)
-                      let
-                          inner $ normalize-option-cirru $ .unwrap (get xs 3)
-                        if (cirru-leaf=? inner |nil) (assert-type |'invalid-option-some-nil CirruNode) inner
+                      match (get xs 3)
+                        (:some raw-inner)
+                          let
+                              inner $ normalize-option-cirru raw-inner
+                            if (cirru-leaf=? inner |nil) (assert-type |'invalid-option-some-nil CirruNode) inner
+                        (:none)
+                          assert-type (map xs normalize-option-cirru) CirruNode
                       assert-type (map xs normalize-option-cirru) CirruNode
           :schema $ quote $ Fn CirruNode (-> CirruNode)
         'parse-wire-edn-json $ %{} 'CodeEntry
@@ -7318,21 +7453,23 @@
                 (:some raw)
                   let
                       fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
-                      revision $ decode-map-as
-                        .unwrap $ get fields :source-revision
-                        , 'String
+                      revision $ match (get fields :source-revision)
+                        (:some v) (decode-map-as v 'String)
+                        (:none) (raise "|Missing :source-revision in archive")
                     if
                       not= revision $ :source-revision project
                       raise "|The project Snapshot changed since the editor archive was saved. Keep both files and resolve the source changes before restoring pending edits."
                       if
                         not=
-                          decode-map-as
-                            .unwrap $ get fields :source-manifest-revision
-                            , 'String
+                          match (get fields :source-manifest-revision)
+                            (:some v) (decode-map-as v 'String)
+                            (:none) (raise "|Missing :source-manifest-revision in archive")
                           :source-manifest-revision project
                         raise "|The dependency manifest changed since the editor archive was saved. Keep both files and reload before restoring pending edits."
                         let
-                            files $ read-files $ .unwrap (get fields :files)
+                            files $ match (get fields :files)
+                              (:some v) (read-files v)
+                              (:none) (raise "|Missing :files in archive")
                             saved-files $ match (get fields :saved-files)
                               (:some saved) (read-files saved)
                               (:none) (:files project)
@@ -7431,43 +7568,46 @@
                         if
                           not= (count lines) 1
                           json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
-                          match
-                            .unwrap $ first lines
-                            (List expr)
-                              let
-                                  head $ .unwrap-or (get expr 0) (assert-type | CirruNode)
-                                  tag-leaf $ .unwrap-or (get expr 1) (assert-type | CirruNode)
-                                  kind-opt $ if (cirru-leaf=? tag-leaf |'NsEntry) (Some |NsEntry)
-                                    if (cirru-leaf=? tag-leaf |'CodeEntry) (Some |CodeEntry) None
-                                if
-                                  not $ cirru-leaf=? head |%{}
-                                  json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
-                                  match kind-opt
-                                    (:none) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
-                                    (:some kind-name)
-                                      let
-                                          fields $ cirru-struct-fields expr kind-name
-                                          valid-code? $ match (get fields |:code)
-                                            (:some code-field)
-                                              match code-field
-                                                (List code-items)
-                                                  and
-                                                    &>= (count code-items) 2
-                                                    cirru-leaf=?
-                                                      .unwrap $ get code-items 0
-                                                      , |quote
-                                                _ false
-                                            (:none) false
-                                        if (not valid-code?) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                          match (first lines)
+                            (:none) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                            (:some first-line)
+                              match first-line
+                                (List expr)
+                                  let
+                                      head $ .unwrap-or (get expr 0) (assert-type | CirruNode)
+                                      tag-leaf $ .unwrap-or (get expr 1) (assert-type | CirruNode)
+                                      kind-opt $ if (cirru-leaf=? tag-leaf |'NsEntry) (Some |NsEntry)
+                                        if (cirru-leaf=? tag-leaf |'CodeEntry) (Some |CodeEntry) None
+                                    if
+                                      not $ cirru-leaf=? head |%{}
+                                      json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
+                                      match kind-opt
+                                        (:none) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                                        (:some kind-name)
                                           let
-                                              code-node $ assert-type
-                                                [] (assert-type |quote CirruNode) syntax-node
-                                                , CirruNode
-                                              doc-node $ assert-type (str ||| doc) CirruNode
-                                              with-code $ cirru-struct-set-field expr |:code code-node
-                                              with-doc $ cirru-struct-set-field with-code |:doc doc-node
-                                            json-result-envelope true $ format-cirru $ [] (assert-type with-doc CirruNode)
-                            _ $ json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
+                                              fields $ cirru-struct-fields expr kind-name
+                                              valid-code? $ match (get fields |:code)
+                                                (:some code-field)
+                                                  match code-field
+                                                    (List code-items)
+                                                      match (get code-items 0)
+                                                        (:some h)
+                                                          and
+                                                            &>= (count code-items) 2
+                                                            cirru-leaf=? h |quote
+                                                        (:none) false
+                                                    _ false
+                                                (:none) false
+                                            if (not valid-code?) (json-result-envelope false "|Expected an official NsEntry or CodeEntry view.")
+                                              let
+                                                  code-node $ assert-type
+                                                    [] (assert-type |quote CirruNode) syntax-node
+                                                    , CirruNode
+                                                  doc-node $ assert-type (str ||| doc) CirruNode
+                                                  with-code $ cirru-struct-set-field expr |:code code-node
+                                                  with-doc $ cirru-struct-set-field with-code |:doc doc-node
+                                                json-result-envelope true $ format-cirru $ [] (assert-type with-doc CirruNode)
+                                _ $ json-result-envelope false "|Expected an official NsEntry or CodeEntry view."
           :schema $ quote $ Fn String String String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-metadata-and-rejects-non-entries)
             :code $ quote $ let
@@ -7517,12 +7657,12 @@
               (:some raw)
                 let
                     fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
-                    revision $ decode-map-as
-                      .unwrap $ get fields :source-revision
-                      , String
-                    manifest $ decode-map-as
-                      .unwrap $ get fields :source-manifest-revision
-                      , String
+                    revision $ match (get fields :source-revision)
+                      (:some v) (decode-map-as v String)
+                      (:none) (raise "|Missing :source-revision in archive")
+                    manifest $ match (get fields :source-manifest-revision)
+                      (:some v) (decode-map-as v String)
+                      (:none) (raise "|Missing :source-manifest-revision in archive")
                   if
                     and
                       = revision $ :source-revision project
@@ -7534,9 +7674,9 @@
                         raise "|Cannot recover editor changes without their saved baseline. The original archive was preserved."
                       when
                         not=
-                          decode-map-as
-                            .unwrap $ get fields :package
-                            , String
+                          match (get fields :package)
+                            (:some v) (decode-map-as v String)
+                            (:none) (raise "|Missing :package in archive")
                           :package project
                         raise "|The project package changed; the original editor archive was preserved."
                       let
@@ -7610,24 +7750,29 @@
               = (get db :recovery-mode) (Some true)
               raise "|Recovery view cannot save to the changed project. Copy pending edits to a separate location."
             let
-                revision $ decode-map-as
-                  .unwrap $ get db :source-revision
-                  , 'String
-                files $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
-                saved-files $ decode-map-as
-                  .unwrap $ get db :saved-files
-                  Map String app.schema/FileEntry
-                templates $ decode-map-as
-                  .unwrap $ get db :source-templates
-                  Map Tag String
-                configs $ decode-map-as
-                  .unwrap $ get db :configs
-                  Map app.schema/WireValue app.schema/WireValue
-                entries $ decode-map-as
-                  .unwrap $ get db :entries
-                  Map String $ Map app.schema/WireValue app.schema/WireValue
+                revision $ match (get db :source-revision)
+                  (:some v) (decode-map-as v 'String)
+                  (:none) (raise "|Missing :source-revision in db")
+                files $ match (get db :files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none) (raise "|Missing :files in db")
+                saved-files $ match (get db :saved-files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none) (raise "|Missing :saved-files in db")
+                templates $ match (get db :source-templates)
+                  (:some v)
+                    decode-map-as v $ Map Tag String
+                  (:none) (raise "|Missing :source-templates in db")
+                configs $ match (get db :configs)
+                  (:some v)
+                    decode-map-as v $ Map app.schema/WireValue app.schema/WireValue
+                  (:none) (raise "|Missing :configs in db")
+                entries $ match (get db :entries)
+                  (:some v)
+                    decode-map-as v $ Map String $ Map app.schema/WireValue app.schema/WireValue
+                  (:none) (raise "|Missing :entries in db")
                 changes $ source/plan-namespace-changes files saved-files selected templates
                 settings $ -> (app.util/empty-wire-map) (assoc :configs configs) (assoc :entries entries)
                 write-fn $ js-cast writeProjectChangesEdn $ Fn String String String String (-> String)
@@ -8231,20 +8376,24 @@
             match rule
               (List fields)
                 let
-                    source $ match
-                      .unwrap $ first fields
-                      (String text) text
-                      (List _nested) (raise |Expected-import-source-token)
-                    names $ match
-                      .unwrap $ last fields
-                      (String alias)
-                        [] $ str alias |/
-                      (List referred)
-                        filter
-                          decode-map-as referred $ List String
-                          fn (text)
-                            fn-type $ Fn String $ -> Bool
-                            not= text |[]
+                    source $ match (first fields)
+                      (:some item)
+                        match item
+                          (String text) text
+                          (List _nested) (raise |Expected-import-source-token)
+                      (:none) (raise |Expected-import-source-token)
+                    names $ match (last fields)
+                      (:some item)
+                        match item
+                          (String alias)
+                            [] $ str alias |/
+                          (List referred)
+                            filter
+                              decode-map-as referred $ List String
+                              fn (text)
+                                fn-type $ Fn String $ -> Bool
+                                not= text |[]
+                      (:none) (raise |Expected-import-target-token)
                   [] source names
               (String _text) (raise |Expected-import-rule-list)
           :schema $ quote $ Fn app.schema/CirruSyntax
@@ -8270,16 +8419,19 @@
                   (:some _present)
                     let
                         fields $ decode-map-as raw $ Map app.schema/WireValue app.schema/WireValue
-                        namespace $ decode-map-as
-                          .unwrap $ get fields :ns
-                          , 'String
-                        name $ decode-map-as
-                          .unwrap $ get fields :def
-                          , 'String
-                      match (get files namespace)
+                      match (get fields :ns)
                         (:none) None
-                        (:some file)
-                          get (:defs file) name
+                        (:some raw-ns)
+                          match (get fields :def)
+                            (:none) None
+                            (:some raw-def)
+                              let
+                                  namespace $ decode-map-as raw-ns 'String
+                                  name $ decode-map-as raw-def 'String
+                                match (get files namespace)
+                                  (:none) None
+                                  (:some file)
+                                    get (:defs file) name
           :schema $ quote $ Fn (Map String app.schema/FileEntry) (Map app.schema/WireValue app.schema/WireValue)
             -> $ Option app.schema/CodeEntry
         'pick-from-ns $ %{} 'CodeEntry
@@ -8641,14 +8793,13 @@
                   assoc docs key $ :doc $ :ns value
               :defs-dict $ match selected-ns
                 (:some ns-name)
-                  let
-                      file-entry $ assert-type
-                        .unwrap $ get files ns-name
-                        , 'app.schema/FileEntry
-                    &map:fold-kv (:defs file-entry) ({})
-                      fn (docs key value)
-                        fn-type $ Fn (Map String String) String app.schema/CodeEntry $ -> (Map String String)
-                        assoc docs key $ :doc value
+                  match (get files ns-name)
+                    (:some file-entry)
+                      &map:fold-kv (:defs file-entry) ({})
+                        fn (docs key value)
+                          fn-type $ Fn (Map String String) String app.schema/CodeEntry $ -> (Map String String)
+                          assoc docs key $ :doc value
+                    (:none) ({})
                 (:none) ({})
               :changed-files $ render-changed-files files saved-files
               :peeking-file $ match draft-ns
@@ -8875,12 +9026,12 @@
               (:notify/push-message op-data)
                 let
                     items $ decode-map-as op-data $ List app.schema/WireValue
-                    kind $ decode-map-as
-                      .unwrap $ .get items 0
-                      , Tag
-                    text $ decode-map-as
-                      .unwrap $ .get items 1
-                      , String
+                    kind $ match (.get items 0)
+                      (:some v) (decode-map-as v Tag)
+                      (:none) (raise "|Missing notification kind")
+                    text $ match (.get items 1)
+                      (:some v) (decode-map-as v String)
+                      (:none) (raise "|Missing notification text")
                   notify/push-message db kind text sid op-id op-time
               (:notify/clear op-data) (notify/clear db op-data sid op-id op-time)
               (:notify/broadcast op-data) (notify/broadcast db op-data sid op-id op-time)
@@ -8918,7 +9069,11 @@
         'abstract-def $ %{} 'CodeEntry
           :code $ quote $ defn abstract-def (db op-data sid op-id op-time)
             let
-                bookmark $ .unwrap $ to-bookmark (to-writer db sid)
+                bookmark $ match
+                  to-bookmark $ to-writer db sid
+                  (:some b) b
+                  (:none)
+                    raise "|Select a definition before abstracting an expression"
                 name $ decode-map-as op-data String
               match bookmark
                 (:ns _namespace _focus)
@@ -8981,9 +9136,11 @@
                         or (= pkg namespace)
                           starts-with? namespace $ str pkg |.
                         let
-                            files $ decode-map-as
-                              .unwrap $ get db :files
-                              Map String app.schema/FileEntry
+                            files $ match (get db :files)
+                              (:some v)
+                                decode-map-as v $ Map String app.schema/FileEntry
+                              (:none)
+                                assert-type ({}) (Map String schema/FileEntry)
                             target-file $ get files namespace
                             exists? $ match target-file
                               (:some file)
@@ -9128,20 +9285,21 @@
                                       (List _nested) ([])
                                       (String method)
                                         match method
-                                          |:as $ [] $ DependencyImport :by-as
-                                            decode-map-as
-                                              .unwrap $ nth pieces 0
-                                              , String
-                                            decode-map-as
-                                              .unwrap $ nth pieces 2
-                                              , String
-                                          |:refer $ [] $ DependencyImport :by-refer
-                                            decode-map-as
-                                              .unwrap $ nth pieces 0
-                                              , String
-                                            &list:to-set $ decode-map-as
-                                              .unwrap $ nth pieces 2
-                                              List String
+                                          |:as $ match (nth pieces 0)
+                                            (:none) ([])
+                                            (:some raw-ns)
+                                              match (nth pieces 2)
+                                                (:none) ([])
+                                                (:some raw-alias)
+                                                  [] $ DependencyImport :by-as (decode-map-as raw-ns String) (decode-map-as raw-alias String)
+                                          |:refer $ match (nth pieces 0)
+                                            (:none) ([])
+                                            (:some raw-ns)
+                                              match (nth pieces 2)
+                                                (:none) ([])
+                                                (:some raw-names)
+                                                  [] $ DependencyImport :by-refer (decode-map-as raw-ns String)
+                                                    &list:to-set $ decode-map-as raw-names $ List String
                                           _ $ []
           :schema $ quote $ Fn schema/CirruSyntax
             -> $ List DependencyImport
@@ -9168,9 +9326,11 @@
                       if
                         starts-with? namespace $ str pkg |.
                         let
-                            files $ decode-map-as
-                              .unwrap $ get db :files
-                              Map String app.schema/FileEntry
+                            files $ match (get db :files)
+                              (:some v)
+                                decode-map-as v $ Map String app.schema/FileEntry
+                              (:none)
+                                assert-type ({}) (Map String schema/FileEntry)
                             exists? $ match (get files namespace)
                               (:some file)
                                 contains? (:defs file) name
@@ -9187,9 +9347,11 @@
         'refresh-usages-dict $ %{} 'CodeEntry
           :code $ quote $ defn refresh-usages-dict (db sid op-id op-time)
             let
-                graph $ parse-all-deps $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
+                graph $ parse-all-deps $ match (get db :files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none)
+                    assert-type ({}) (Map String schema/FileEntry)
               -> db
                 assoc :usages-dict $ wire-dependency-map $ :usages graph
                 assoc :deps-dict $ wire-dependency-map $ :dependencies graph
@@ -9308,30 +9470,41 @@
                               (:some coordinate)
                                 let
                                     path $ butlast coordinate
-                                    rule $ schema/read-expr $ .unwrap (schema/node-at-path ns-tree path)
-                                    def-node $ to-tree pick-def
-                                  match
-                                    schema/find-node-path rule def-node ([]) None
-                                    (:some _existing) (insert db pick-def)
+                                  match (schema/node-at-path ns-tree path)
                                     (:none)
+                                      do (eprintln "|Failed to read ns rule node") db
+                                    (:some raw-rule)
                                       let
-                                          next-rule $ schema/dispatch-node-commands rule $ [] (schema/NodeCommand :update-last) (schema/NodeCommand :append def-node)
-                                          next-tree $ schema/assoc-node-path ns-tree path next-rule
-                                          next $ app.updater.writer/write-bookmark-node db ns-bookmark next-tree
-                                        insert next pick-def
+                                          rule $ schema/read-expr raw-rule
+                                          def-node $ to-tree pick-def
+                                        match
+                                          schema/find-node-path rule def-node ([]) None
+                                          (:some _existing) (insert db pick-def)
+                                          (:none)
+                                            let
+                                                next-rule $ schema/dispatch-node-commands rule $ [] (schema/NodeCommand :update-last) (schema/NodeCommand :append def-node)
+                                                next-tree $ schema/assoc-node-path ns-tree path next-rule
+                                                next $ app.updater.writer/write-bookmark-node db ns-bookmark next-tree
+                                              insert next pick-def
                         (:ns pick-ns _focus)
                           if (= current-ns pick-ns)
                             do (println "|already in namespace" current-ns) db
                             match
                               schema/find-node-path ns-tree (to-tree pick-ns) ([]) (Some |:as)
                               (:some coordinate)
-                                let
-                                    rule $ schema/read-expr $ .unwrap
-                                      schema/node-at-path ns-tree $ butlast coordinate
-                                    alias $ decode-map-as
-                                      .unwrap $ last $ schema/expr->syntax rule
-                                      , String
-                                  insert db $ str alias |/
+                                match
+                                  schema/node-at-path ns-tree $ butlast coordinate
+                                  (:none)
+                                    do (eprintln "|Failed to read ns rule node") db
+                                  (:some raw-rule)
+                                    let
+                                        rule $ schema/read-expr raw-rule
+                                      match
+                                        last $ schema/expr->syntax rule
+                                        (:none)
+                                          do (eprintln "|Failed to read ns alias") db
+                                        (:some raw-alias)
+                                          insert db $ str (decode-map-as raw-alias String) |/
                               (:none)
                                 let
                                     alias $ .unwrap-or
@@ -9343,8 +9516,12 @@
                                       (:some coordinate)
                                         let
                                             path $ butlast coordinate
-                                            section $ schema/read-expr $ .unwrap (schema/node-at-path ns-tree path)
-                                          schema/assoc-node-path ns-tree path $ schema/dispatch-node-commands section $ [] (schema/NodeCommand :append rule)
+                                          match (schema/node-at-path ns-tree path)
+                                            (:none) ns-tree
+                                            (:some raw-section)
+                                              let
+                                                  section $ schema/read-expr raw-section
+                                                schema/assoc-node-path ns-tree path $ schema/dispatch-node-commands section $ [] (schema/NodeCommand :append rule)
                                       (:none)
                                         schema/dispatch-node-commands ns-tree $ [] $ schema/NodeCommand :append
                                           to-tree $ [] |:require $ [] pick-ns |:as alias
@@ -9461,8 +9638,12 @@
           :code $ quote $ defn add-def (db op-data session-id op-id op-time)
             let
                 items $ decode-map-as op-data $ List String
-                namespace $ .unwrap $ .get items 0
-                definition $ .unwrap $ .get items 1
+                namespace $ match (.get items 0)
+                  (:some v) v
+                  (:none) (raise "|Missing namespace in add-def")
+                definition $ match (.get items 1)
+                  (:some v) v
+                  (:none) (raise "|Missing definition in add-def")
                 author $ decode-map-as
                   .unwrap-or (app.util/path-get-3 db :sessions session-id :user-id) |
                   , String
@@ -9522,50 +9703,56 @@
           :schema $ quote $ Fn schema/CirruNode String String (-> schema/CirruNode)
         'clone-ns $ %{} 'CodeEntry
           :code $ quote $ defn clone-ns (db op-data sid op-id op-time)
-            let
-                writer $ .unwrap $ to-writer db sid
-                selected-ns $ .unwrap-or
-                  app.schema/read-optional-text $ get writer :selected-ns
-                  , |
-                files $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
-                warn $ fn (text)
-                  fn-type $ Fn String $ -> (Map schema/WireValue schema/WireValue)
-                  decode-map-as
-                    app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time text
-                    Map app.schema/WireValue app.schema/WireValue
-              match (try-decode-map-as op-data String)
-                (:ok _text)
-                  let
-                      new-ns $ decode-map-as op-data String
-                    cond
-                        not $ .includes? new-ns |.
-                        warn "|Not a valid string!"
-                      (.contains-key? files new-ns)
-                        warn $ str new-ns "| already existed!"
-                      (not (.contains-key? files selected-ns))
-                        warn "|No selected namespace!"
-                      true $ let
-                          file $ .unwrap $ get files selected-ns
-                          ns-entry $ :ns file
-                          expr $ schema/read-expr $ :code ns-entry
-                          children $ :data expr
-                          key $ .unwrap $ key-nth children 1
-                          next-expr $ match
-                            .unwrap $ get children key
-                            (app.schema/CirruLeafShape leaf)
-                              do
-                                assert "|Old namespace does not match selected namespace" $ = selected-ns $ :text leaf
-                                assoc expr :data $ assoc children key $ assoc leaf :text new-ns
-                            (app.schema/CirruExprShape _child) (raise "|Expected namespace name leaf")
-                          next-file $ assoc file :ns $ assoc ns-entry :code next-expr
-                        decode-map-as
-                          app.util/path-assoc-4
-                            assoc db :files $ assoc files new-ns next-file
-                            , :sessions sid :writer :selected-ns new-ns
-                          Map app.schema/WireValue app.schema/WireValue
-                (:err _error) (warn "|Not a valid string!")
+            match (to-writer db sid)
+              (:none) db
+              (:some writer)
+                let
+                    selected-ns $ .unwrap-or
+                      app.schema/read-optional-text $ get writer :selected-ns
+                      , |
+                    files $ decode-map-as
+                      .unwrap-or (get db :files) ({})
+                      Map String app.schema/FileEntry
+                    warn $ fn (text)
+                      fn-type $ Fn String $ -> (Map schema/WireValue schema/WireValue)
+                      decode-map-as
+                        app.util/path-update-3 db :sessions sid :notifications $ push-warning op-id op-time text
+                        Map app.schema/WireValue app.schema/WireValue
+                  match (try-decode-map-as op-data String)
+                    (:ok _text)
+                      let
+                          new-ns $ decode-map-as op-data String
+                        cond
+                            not $ .includes? new-ns |.
+                            warn "|Not a valid string!"
+                          (.contains-key? files new-ns)
+                            warn $ str new-ns "| already existed!"
+                          true $ match (get files selected-ns)
+                            (:none) (warn "|No selected namespace!")
+                            (:some file)
+                              let
+                                  ns-entry $ :ns file
+                                  expr $ schema/read-expr $ :code ns-entry
+                                  children $ :data expr
+                                  key $ match (key-nth children 1)
+                                    (:some k) k
+                                    (:none) (raise "|Missing namespace name key")
+                                  next-expr $ match (get children key)
+                                    (:none) (raise "|Missing namespace name node")
+                                    (:some node)
+                                      match node
+                                        (app.schema/CirruLeafShape leaf)
+                                          do
+                                            assert "|Old namespace does not match selected namespace" $ = selected-ns $ :text leaf
+                                            assoc expr :data $ assoc children key $ assoc leaf :text new-ns
+                                        (app.schema/CirruExprShape _child) (raise "|Expected namespace name leaf")
+                                  next-file $ assoc file :ns $ assoc ns-entry :code next-expr
+                                decode-map-as
+                                  app.util/path-assoc-4
+                                    assoc db :files $ assoc files new-ns next-file
+                                    , :sessions sid :writer :selected-ns new-ns
+                                  Map app.schema/WireValue app.schema/WireValue
+                    (:err _error) (warn "|Not a valid string!")
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
         'delete-entry $ %{} 'CodeEntry
@@ -9573,14 +9760,15 @@
             let
                 bookmark $ app.bookmark/read-bookmark op-data
                 files $ decode-map-as
-                  .unwrap $ get db :files
+                  .unwrap-or (get db :files) ({})
                   Map String app.schema/FileEntry
                 next-files $ match bookmark
                   (:ns namespace _focus) (dissoc files namespace)
                   (:def namespace definition _focus)
-                    let
-                        file $ .unwrap $ get files namespace
-                      assoc files namespace $ assoc file :defs $ dissoc (:defs file) definition
+                    match (get files namespace)
+                      (:none) files
+                      (:some file)
+                        assoc files namespace $ assoc file :defs $ dissoc (:defs file) definition
                 writer $ .unwrap-or (to-writer db session-id) (app.util/empty-wire-map)
                 pointer $ decode-map-as
                   .unwrap-or (get writer :pointer) 0
@@ -9596,54 +9784,78 @@
             -> $ Map schema/WireValue schema/WireValue
         'delete-node $ %{} 'CodeEntry
           :code $ quote $ defn delete-node (db _op-data session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-              match (app.bookmark/get-parent bookmark)
-                (:none)
-                  decode-map-as
-                    app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time "|cannot delete from root"
-                    Map app.schema/WireValue app.schema/WireValue
-                (:some parent)
-                  let
-                      expr $ app.updater.writer/read-bookmark-expr db parent
-                      children $ :data expr
-                      current $ .unwrap $ last (app.bookmark/get-focus bookmark)
-                      child-keys $ sort
-                        .to-list $ keys children
-                        , &compare
-                      idx $ .unwrap $ index-of child-keys current
-                      parent-focus $ app.bookmark/get-focus parent
-                      next-focus $ if (= 0 idx) parent-focus $ conj parent-focus
-                        .unwrap $ get child-keys $ dec idx
-                      next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (dissoc children current)
-                    app.updater.writer/focus next next-focus session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                match (app.bookmark/get-parent bookmark)
+                  (:none)
+                    decode-map-as
+                      app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time "|cannot delete from root"
+                      Map app.schema/WireValue app.schema/WireValue
+                  (:some parent)
+                    match
+                      last $ app.bookmark/get-focus bookmark
+                      (:none) db
+                      (:some current)
+                        let
+                            expr $ app.updater.writer/read-bookmark-expr db parent
+                            children $ :data expr
+                            child-keys $ sort
+                              .to-list $ keys children
+                              , &compare
+                          match (index-of child-keys current)
+                            (:none) db
+                            (:some idx)
+                              let
+                                  parent-focus $ app.bookmark/get-focus parent
+                                  next-focus $ if (= 0 idx) parent-focus $ match
+                                    get child-keys $ dec idx
+                                    (:some k) (conj parent-focus k)
+                                    (:none) parent-focus
+                                  next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (dissoc children current)
+                                app.updater.writer/focus next next-focus session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
         'draft-expr $ %{} 'CodeEntry
           :code $ quote $ defn draft-expr (db op-data session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-              app.updater.writer/write-bookmark-node db bookmark $ cirru->tree op-data author op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                  app.updater.writer/write-bookmark-node db bookmark $ cirru->tree op-data author op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
         'duplicate $ %{} 'CodeEntry
           :code $ quote $ defn duplicate (db _op-data session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                parent $ .unwrap $ app.bookmark/get-parent bookmark
-                current $ .unwrap $ last (app.bookmark/get-focus bookmark)
-                expr $ app.updater.writer/read-bookmark-expr db parent
-                children $ :data expr
-                child $ .unwrap $ get children current
-                key $ key-after children current
-                next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (assoc children key child)
-              app.updater.writer/focus next
-                conj (app.bookmark/get-focus parent) key
-                , session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                match (app.bookmark/get-parent bookmark)
+                  (:none) db
+                  (:some parent)
+                    match
+                      last $ app.bookmark/get-focus bookmark
+                      (:none) db
+                      (:some current)
+                        let
+                            expr $ app.updater.writer/read-bookmark-expr db parent
+                            children $ :data expr
+                          match (get children current)
+                            (:none) db
+                            (:some child)
+                              let
+                                  key $ key-after children current
+                                  next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (assoc children key child)
+                                app.updater.writer/focus next
+                                  conj (app.bookmark/get-focus parent) key
+                                  , session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
         'expr-after $ %{} 'CodeEntry
@@ -9660,13 +9872,15 @@
           :code $ quote $ defn expr-replace (db op-data session-id op-id op-time)
             let
                 fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
-                from $ decode-map-as
-                  .unwrap $ get fields :from
-                  , String
-                to $ decode-map-as
-                  .unwrap $ get fields :to
-                  , String
-                bookmark $ app.bookmark/read-bookmark $ .unwrap (get fields :bookmark)
+                from $ match (get fields :from)
+                  (:some v) (decode-map-as v String)
+                  (:none) (raise "|Missing :from in expr-replace")
+                to $ match (get fields :to)
+                  (:some v) (decode-map-as v String)
+                  (:none) (raise "|Missing :to in expr-replace")
+                bookmark $ match (get fields :bookmark)
+                  (:some v) (app.bookmark/read-bookmark v)
+                  (:none) (raise "|Missing :bookmark in expr-replace")
                 node $ app.updater.writer/read-bookmark-node db bookmark
               app.updater.writer/write-bookmark-node db bookmark $ call-replace-expr node from to
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
@@ -9693,107 +9907,122 @@
             -> $ Map schema/WireValue schema/WireValue
         'fold-to-end $ %{} 'CodeEntry
           :code $ quote $ defn fold-to-end (db session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-              match (app.bookmark/get-parent bookmark)
-                (:none)
-                  do (eprintln "|does not work on root element") db
-                (:some parent)
-                  let
-                      end-key $ .unwrap $ last (app.bookmark/get-focus bookmark)
-                      expr $ app.updater.writer/read-bookmark-expr db parent
-                      children $ :data expr
-                      prior $ filter-map-kv children $ fn (k v)
-                        fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
-                        if
-                          < (&str:compare k end-key) 0
-                          MapEntryDecision :keep k v
-                          MapEntryDecision :drop
-                      boxed $ filter-map-kv children $ fn (k v)
-                        fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
-                        if
-                          >= (&str:compare k end-key) 0
-                          MapEntryDecision :keep k v
-                          MapEntryDecision :drop
-                      child $ schema/CirruExprShape :at op-time :by author :data boxed
-                    app.updater.writer/write-bookmark-node db parent $ assoc expr :data $ assoc prior end-key child
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                  match (app.bookmark/get-parent bookmark)
+                    (:none)
+                      do (eprintln "|does not work on root element") db
+                    (:some parent)
+                      match
+                        last $ app.bookmark/get-focus bookmark
+                        (:none) db
+                        (:some end-key)
+                          let
+                              expr $ app.updater.writer/read-bookmark-expr db parent
+                              children $ :data expr
+                              prior $ filter-map-kv children $ fn (k v)
+                                fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
+                                if
+                                  < (&str:compare k end-key) 0
+                                  MapEntryDecision :keep k v
+                                  MapEntryDecision :drop
+                              boxed $ filter-map-kv children $ fn (k v)
+                                fn-type $ Fn String schema/CirruNode $ -> (MapEntryDecision String schema/CirruNode)
+                                if
+                                  >= (&str:compare k end-key) 0
+                                  MapEntryDecision :keep k v
+                                  MapEntryDecision :drop
+                              child $ schema/CirruExprShape :at op-time :by author :data boxed
+                            app.updater.writer/write-bookmark-node db parent $ assoc expr :data $ assoc prior end-key child
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
         'indent $ %{} 'CodeEntry
           :code $ quote $ defn indent (db session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                child $ app.updater.writer/read-bookmark-node db bookmark
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-                expr $ schema/CirruExprShape :at op-time :by author :data $ {} (bisection/mid-id child)
-                next $ app.updater.writer/write-bookmark-node db bookmark expr
-              app.updater.writer/focus next
-                conj (app.bookmark/get-focus bookmark) bisection/mid-id
-                , session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    child $ app.updater.writer/read-bookmark-node db bookmark
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                    expr $ schema/CirruExprShape :at op-time :by author :data $ {} (bisection/mid-id child)
+                    next $ app.updater.writer/write-bookmark-node db bookmark expr
+                  app.updater.writer/focus next
+                    conj (app.bookmark/get-focus bookmark) bisection/mid-id
+                    , session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'insert-empty-leaf $ %{} 'CodeEntry
           :code $ quote $ defn insert-empty-leaf (db session-id op-id op-time at-end?)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                expr $ app.updater.writer/read-bookmark-expr db bookmark
-                children $ :data expr
-                key $ if at-end? (key-append children) (key-prepend children)
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-                leaf $ schema/CirruLeafShape :by author :at op-time :text |
-                updated $ app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data (assoc children key leaf)
-              app.updater.writer/focus updated
-                conj (app.bookmark/get-focus bookmark) key
-                , session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    expr $ app.updater.writer/read-bookmark-expr db bookmark
+                    children $ :data expr
+                    key $ if at-end? (key-append children) (key-prepend children)
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                    leaf $ schema/CirruLeafShape :by author :at op-time :text |
+                    updated $ app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data (assoc children key leaf)
+                  app.updater.writer/focus updated
+                    conj (app.bookmark/get-focus bookmark) key
+                    , session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number Bool
             -> $ Map schema/WireValue schema/WireValue
         'insert-sibling $ %{} 'CodeEntry
           :code $ quote $ defn insert-sibling (db session-id op-id op-time edit)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                focus $ app.bookmark/get-focus bookmark
-                parent $ .unwrap-or (app.bookmark/get-parent bookmark) bookmark
-                expr $ app.updater.writer/read-bookmark-expr db parent
-                children $ :data expr
-                key $ if (empty? focus)
-                  match edit
-                    (:leaf-after) (key-append children)
-                    _ $ raise "|Select a sibling before inserting"
-                  let
-                      current $ .unwrap $ last focus
-                    match edit
-                      (:leaf-before) (key-before children current)
-                      (:expr-before) (key-before children current)
-                      (:leaf-after) (key-after children current)
-                      (:expr-after) (key-after children current)
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-                leaf $ schema/CirruLeafShape :at op-time :by author :text |
-                expression? $ match edit
-                  (:expr-before) true
-                  (:expr-after) true
-                  _ false
-                child $ decode-map-as
-                  if expression?
-                    assert-type
-                      schema/CirruExprShape :at op-time :by author :data $ {} $ bisection/mid-id leaf
-                      , schema/CirruNode
-                    assert-type leaf schema/CirruNode
-                  , app.schema/CirruNode
-                changed $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (assoc children key child)
-                next-focus $ conj (app.bookmark/get-focus parent) key
-              app.updater.writer/focus changed
-                if expression? (conj next-focus bisection/mid-id) next-focus
-                , session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    focus $ app.bookmark/get-focus bookmark
+                    parent $ .unwrap-or (app.bookmark/get-parent bookmark) bookmark
+                    expr $ app.updater.writer/read-bookmark-expr db parent
+                    children $ :data expr
+                    key $ match (last focus)
+                      (:none)
+                        match edit
+                          (:leaf-after) (key-append children)
+                          _ $ raise "|Select a sibling before inserting"
+                      (:some current)
+                        match edit
+                          (:leaf-before) (key-before children current)
+                          (:expr-before) (key-before children current)
+                          (:leaf-after) (key-after children current)
+                          (:expr-after) (key-after children current)
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                    leaf $ schema/CirruLeafShape :at op-time :by author :text |
+                    expression? $ match edit
+                      (:expr-before) true
+                      (:expr-after) true
+                      _ false
+                    child $ decode-map-as
+                      if expression?
+                        assert-type
+                          schema/CirruExprShape :at op-time :by author :data $ {} $ bisection/mid-id leaf
+                          , schema/CirruNode
+                        assert-type leaf schema/CirruNode
+                      , app.schema/CirruNode
+                    changed $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data (assoc children key child)
+                    next-focus $ conj (app.bookmark/get-focus parent) key
+                  app.updater.writer/focus changed
+                    if expression? (conj next-focus bisection/mid-id) next-focus
+                    , session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number SiblingEdit
             -> $ Map schema/WireValue schema/WireValue
         'leaf-after $ %{} 'CodeEntry
@@ -9812,17 +10041,18 @@
             -> $ Map schema/WireValue schema/WireValue
         'remove-def $ %{} 'CodeEntry
           :code $ quote $ defn remove-def (db op-data session-id op-id op-time)
-            let
-                selected-ns $ .unwrap $ app.util/path-get-4 db :sessions session-id :writer :selected-ns
-              app.util/path-update-3 db :files selected-ns :defs $ fn (defs)
-                fn-type $ Fn (Option schema/WireValue)
-                  -> $ Map String schema/WireValue
-                  :open :decode
-                dissoc
-                  decode-map-as
-                    .unwrap-or defs $ app.util/empty-wire-map
-                    Map String app.schema/WireValue
-                  decode-map-as op-data String
+            match (app.util/path-get-4 db :sessions session-id :writer :selected-ns)
+              (:err _e) db
+              (:ok selected-ns)
+                app.util/path-update-3 db :files selected-ns :defs $ fn (defs)
+                  fn-type $ Fn (Option schema/WireValue)
+                    -> $ Map String schema/WireValue
+                    :open :decode
+                  dissoc
+                    decode-map-as
+                      .unwrap-or defs $ app.util/empty-wire-map
+                      Map String app.schema/WireValue
+                    decode-map-as op-data String
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
         'remove-ns $ %{} 'CodeEntry
@@ -9830,7 +10060,7 @@
             let
                 namespace $ decode-map-as op-data String
                 files $ decode-map-as
-                  .unwrap $ get db :files
+                  .unwrap-or (get db :files) ({})
                   Map String app.schema/FileEntry
                 next-db $ assoc db :files $ dissoc files namespace
               if
@@ -9851,25 +10081,37 @@
                 and (not= kind :ns) (not= kind :def)
                 do (println "|Unexpected kind:" kind) db
                 let
-                    namespace-fields $ decode-map-as
-                      .unwrap $ get data :ns
-                      Map Tag String
-                    old-ns $ .unwrap $ get namespace-fields :from
-                    new-ns $ .unwrap $ get namespace-fields :to
+                    namespace-fields $ match (get data :ns)
+                      (:some v)
+                        decode-map-as v $ Map Tag String
+                      (:none) (raise "|Missing :ns in rename op")
+                    old-ns $ match (get namespace-fields :from)
+                      (:some v) v
+                      (:none) (raise "|Missing :from in rename :ns")
+                    new-ns $ match (get namespace-fields :to)
+                      (:some v) v
+                      (:none) (raise "|Missing :to in rename :ns")
                     files $ decode-map-as
-                      .unwrap $ get db :files
+                      .unwrap-or (get db :files) ({})
                       Map String app.schema/FileEntry
-                    file $ .unwrap $ get files old-ns
+                    file $ match (get files old-ns)
+                      (:some f) f
+                      (:none)
+                        raise $ str "|Missing source namespace: " old-ns
                   if (= kind :ns)
                     let
                         entry $ :ns file
                         expr $ schema/read-expr $ :code entry
                         children $ :data expr
-                        key $ .unwrap $ key-nth children 1
-                        child $ match
-                          .unwrap $ get children key
-                          (app.schema/CirruLeafShape leaf) (assoc leaf :text new-ns)
-                          (app.schema/CirruExprShape _expr) (raise "|Expected namespace name leaf")
+                        key $ match (key-nth children 1)
+                          (:some k) k
+                          (:none) (raise "|Missing namespace name key")
+                        child $ match (get children key)
+                          (:none) (raise "|Missing namespace name node")
+                          (:some node)
+                            match node
+                              (app.schema/CirruLeafShape leaf) (assoc leaf :text new-ns)
+                              (app.schema/CirruExprShape _expr) (raise "|Expected namespace name leaf")
                         next-entry $ assoc entry :code $ assoc expr :data (assoc children key child)
                         next-files $ assoc (dissoc files old-ns) new-ns $ assoc file :ns next-entry
                       retarget-active-bookmark (assoc db :files next-files) session-id old-ns None new-ns |
@@ -9879,28 +10121,44 @@
                         app.util/path-update-3 db :sessions session-id :notifications $ push-warning op-id op-time $ str "|no namespace: " new-ns
                         Map app.schema/WireValue app.schema/WireValue
                       let
-                          fields $ decode-map-as
-                            .unwrap $ get data :extra
-                            Map Tag String
-                          old-name $ .unwrap $ get fields :from
-                          new-name $ .unwrap $ get fields :to
+                          fields $ match (get data :extra)
+                            (:some v)
+                              decode-map-as v $ Map Tag String
+                            (:none) (raise "|Missing :extra in rename op")
+                          old-name $ match (get fields :from)
+                            (:some v) v
+                            (:none) (raise "|Missing :from in rename :extra")
+                          new-name $ match (get fields :to)
+                            (:some v) v
+                            (:none) (raise "|Missing :to in rename :extra")
                           defs $ :defs file
-                          entry $ .unwrap $ get defs old-name
+                          entry $ match (get defs old-name)
+                            (:some e) e
+                            (:none)
+                              raise $ str "|Missing definition to rename: " old-name
                           expr $ schema/read-expr $ :code entry
                           children $ :data expr
-                          annotated? $ match
-                            .unwrap $ val-nth children 1
-                            (app.schema/CirruLeafShape leaf)
-                              starts-with? (:text leaf) |^
-                            (app.schema/CirruExprShape _expr) false
-                          key $ .unwrap $ key-nth children (if annotated? 2 1)
+                          annotated? $ match (val-nth children 1)
+                            (:none) false
+                            (:some node)
+                              match node
+                                (app.schema/CirruLeafShape leaf)
+                                  starts-with? (:text leaf) |^
+                                (app.schema/CirruExprShape _expr) false
+                          key $ match
+                            key-nth children $ if annotated? 2 1
+                            (:some k) k
+                            (:none) (raise "|Missing definition name key")
                           author $ decode-map-as
                             .unwrap-or (app.util/path-get-3 db :sessions session-id :user-id) |
                             , String
                           next-entry $ assoc entry :code $ assoc expr :data
                             assoc children key $ cirru->tree new-name author op-time
                           without-old $ assoc files old-ns $ assoc file :defs (dissoc defs old-name)
-                          destination $ .unwrap $ get without-old new-ns
+                          destination $ match (get without-old new-ns)
+                            (:some d) d
+                            (:none)
+                              raise $ str "|Missing destination namespace: " new-ns
                           next-files $ assoc without-old new-ns $ assoc destination :defs
                             assoc (:defs destination) new-name next-entry
                         retarget-active-bookmark (assoc db :files next-files) session-id old-ns (Some old-name) new-ns new-name
@@ -9932,7 +10190,7 @@
                 target $ app.updater.writer/read-edit-bookmark op-data
                 namespace $ app.bookmark/get-namespace target
                 files $ decode-map-as
-                  .unwrap $ get db :files
+                  .unwrap-or (get db :files) ({})
                   Map String app.schema/FileEntry
                 saved $ decode-map-as
                   .unwrap-or (get db :saved-files) ({})
@@ -9949,23 +10207,27 @@
                           file $ .unwrap-or current-file $ assoc previous :defs ({})
                         assoc db :files $ assoc files namespace $ assoc file :ns (:ns previous)
                 (:def _namespace definition _focus)
-                  let
-                      saved-def $ match saved-file
-                        (:some previous)
-                          get (:defs previous) definition
-                        (:none) None
-                    match saved-def
-                      (:some entry)
-                        let
-                            file $ .unwrap-or current-file $ assoc (.unwrap saved-file) :defs ({})
-                          assoc db :files $ assoc files namespace $ assoc file :defs
-                            assoc (:defs file) definition entry
-                      (:none)
-                        match current-file
-                          (:none) db
-                          (:some file)
+                  match saved-file
+                    (:some previous)
+                      match
+                        get (:defs previous) definition
+                        (:some entry)
+                          let
+                              file $ .unwrap-or current-file $ assoc previous :defs ({})
                             assoc db :files $ assoc files namespace $ assoc file :defs
-                              dissoc (:defs file) definition
+                              assoc (:defs file) definition entry
+                        (:none)
+                          match current-file
+                            (:none) db
+                            (:some file)
+                              assoc db :files $ assoc files namespace $ assoc file :defs
+                                dissoc (:defs file) definition
+                    (:none)
+                      match current-file
+                        (:none) db
+                        (:some file)
+                          assoc db :files $ assoc files namespace $ assoc file :defs
+                            dissoc (:defs file) definition
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
         'reset-files $ %{} 'CodeEntry
@@ -9978,7 +10240,7 @@
             let
                 namespace $ decode-map-as op-data String
                 files $ decode-map-as
-                  .unwrap $ get db :files
+                  .unwrap-or (get db :files) ({})
                   Map String app.schema/FileEntry
                 saved $ decode-map-as
                   .unwrap-or (get db :saved-files) ({})
@@ -9990,96 +10252,116 @@
             -> $ Map schema/WireValue schema/WireValue
         'retarget-active-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn retarget-active-bookmark (db sid old-ns old-def new-ns new-def)
-            let
-                writer $ to-writer db sid
-                target $ match (to-bookmark writer)
-                  (:none) None
-                  (:some bookmark)
-                    match bookmark
-                      (:ns namespace focus)
-                        if
-                          and (= namespace old-ns) (.none? old-def)
-                          Some $ %bookmark :ns new-ns focus
-                          , None
-                      (:def namespace definition focus)
-                        if (not= namespace old-ns) None $ match old-def
-                          (:none)
-                            Some $ %bookmark :def new-ns definition focus
-                          (:some old-name)
-                            if (= definition old-name)
-                              Some $ %bookmark :def new-ns new-def focus
+            match (to-writer db sid)
+              (:none) db
+              (:some writer-map)
+                let
+                    target $ match
+                      to-bookmark $ Some writer-map
+                      (:none) None
+                      (:some bookmark)
+                        match bookmark
+                          (:ns namespace focus)
+                            if
+                              and (= namespace old-ns) (.none? old-def)
+                              Some $ %bookmark :ns new-ns focus
                               , None
-              match target
-                (:none) db
-                (:some bookmark)
-                  let
-                      pointer $ decode-map-as
-                        .unwrap-or
-                          get (.unwrap writer) :pointer
-                          , 0
-                        , Number
-                    decode-map-as (app.util/path-assoc-5 db :sessions sid :writer :stack pointer bookmark) (Map app.schema/WireValue app.schema/WireValue)
+                          (:def namespace definition focus)
+                            if (not= namespace old-ns) None $ match old-def
+                              (:none)
+                                Some $ %bookmark :def new-ns definition focus
+                              (:some old-name)
+                                if (= definition old-name)
+                                  Some $ %bookmark :def new-ns new-def focus
+                                  , None
+                  match target
+                    (:none) db
+                    (:some bookmark)
+                      let
+                          pointer $ decode-map-as
+                            .unwrap-or (get writer-map :pointer) 0
+                            , Number
+                        decode-map-as (app.util/path-assoc-5 db :sessions sid :writer :stack pointer bookmark) (Map app.schema/WireValue app.schema/WireValue)
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String (Option String) String String
             -> $ Map schema/WireValue schema/WireValue
         'swap-left $ %{} 'CodeEntry
           :doc "|say we have `a b`, focus at `b`, `:swap-left` moves `b` to left, gets `b a`, and focus at `a` now. internally, path to `a` is maintained."
           :code $ quote $ defn swap-left (db session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                parent $ .unwrap $ app.bookmark/get-parent bookmark
-                current $ .unwrap $ last (app.bookmark/get-focus bookmark)
-                expr $ app.updater.writer/read-bookmark-expr db parent
-                children $ :data expr
-                child-keys $ sort
-                  .to-list $ keys children
-                  , &compare
-                idx $ .unwrap $ index-of child-keys current
-              if (= idx 0) db $ let
-                  left $ .unwrap $ get child-keys (dec idx)
-                  child $ .unwrap $ get children current
-                  next-data $ assoc-before (dissoc children current) left child
-                  next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data next-data
-                app.updater.writer/focus next
-                  conj (app.bookmark/get-focus parent) left
-                  , session-id op-id op-time
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                match (app.bookmark/get-parent bookmark)
+                  (:none) db
+                  (:some parent)
+                    match
+                      last $ app.bookmark/get-focus bookmark
+                      (:none) db
+                      (:some current)
+                        let
+                            expr $ app.updater.writer/read-bookmark-expr db parent
+                            children $ :data expr
+                            child-keys $ sort
+                              .to-list $ keys children
+                              , &compare
+                          match (index-of child-keys current)
+                            (:none) db
+                            (:some idx)
+                              if (= idx 0) db $ match
+                                get child-keys $ dec idx
+                                (:none) db
+                                (:some left)
+                                  match (get children current)
+                                    (:none) db
+                                    (:some child)
+                                      let
+                                          next-data $ assoc-before (dissoc children current) left child
+                                          next $ app.updater.writer/write-bookmark-node db parent $ assoc expr :data next-data
+                                        app.updater.writer/focus next
+                                          conj (app.bookmark/get-focus parent) left
+                                          , session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'toggle-comment $ %{} 'CodeEntry
           :code $ quote $ defn toggle-comment (db sid op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db sid)
-              match (app.updater.writer/read-bookmark-node db bookmark)
-                (app.schema/CirruExprShape expr)
-                  let
-                      data $ :data expr
-                      first-key $ get-min-key data
-                      comment-key $ match first-key
-                        (:none) None
-                        (:some key)
-                          match
-                            .unwrap $ get data key
-                            (app.schema/CirruLeafShape leaf)
-                              if
-                                = |; $ :text leaf
-                                Some key
-                                , None
-                            (app.schema/CirruExprShape _child) None
-                      next-data $ match comment-key
-                        (:some key) (dissoc data key)
-                        (:none)
-                          let
-                              author $ match (app.util/path-get-3 db :sessions sid :user-id)
-                                (:ok value)
-                                  match (app.schema/optional-legacy-value value)
-                                    (:none) |
-                                    (:some _present) (decode-map-as value String)
-                                (:err error)
-                                  if (empty? error) | $ raise error
-                              marker $ cirru->tree |; author op-time
-                            assoc-prepend data marker
-                    app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data next-data
-                (app.schema/CirruLeafShape leaf)
-                  do (println "|Toggle comment at wrong place," leaf) db
+            match
+              to-bookmark $ to-writer db sid
+              (:none) db
+              (:some bookmark)
+                match (app.updater.writer/read-bookmark-node db bookmark)
+                  (app.schema/CirruExprShape expr)
+                    let
+                        data $ :data expr
+                        first-key $ get-min-key data
+                        comment-key $ match first-key
+                          (:none) None
+                          (:some key)
+                            match (get data key)
+                              (:none) None
+                              (:some node)
+                                match node
+                                  (app.schema/CirruLeafShape leaf)
+                                    if
+                                      = |; $ :text leaf
+                                      Some key
+                                      , None
+                                  (app.schema/CirruExprShape _child) None
+                        next-data $ match comment-key
+                          (:some key) (dissoc data key)
+                          (:none)
+                            let
+                                author $ match (app.util/path-get-3 db :sessions sid :user-id)
+                                  (:ok value)
+                                    match (app.schema/optional-legacy-value value)
+                                      (:none) |
+                                      (:some _present) (decode-map-as value String)
+                                  (:err error)
+                                    if (empty? error) | $ raise error
+                                marker $ cirru->tree |; author op-time
+                              assoc-prepend data marker
+                      app.updater.writer/write-bookmark-node db bookmark $ assoc expr :data next-data
+                  (app.schema/CirruLeafShape leaf)
+                    do (println "|Toggle comment at wrong place," leaf) db
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
@@ -10088,10 +10370,15 @@
           :code $ quote $ defn transfer-namespace (db op-data move?)
             let
                 transfer $ decode-map-as op-data 'app.updater.ir/NamespaceTransfer
-                files $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
-                source $ .unwrap $ get files (:from transfer)
+                files $ match (get db :files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none) (raise "|Missing :files in db")
+                source $ match
+                  get files $ :from transfer
+                  (:some f) f
+                  (:none)
+                    raise $ str "|Missing source namespace: " $ :from transfer
                 next $ if move?
                   dissoc files $ :from transfer
                   , files
@@ -10124,84 +10411,110 @@
             :tags $ #{} :unit
         'unindent $ %{} 'CodeEntry
           :code $ quote $ defn unindent (db session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                expr $ app.updater.writer/read-bookmark-expr db bookmark
-                children $ :data expr
-              match (app.bookmark/get-parent bookmark)
-                (:none)
-                  if
-                    = 1 $ .len children
-                    let
-                        key $ .unwrap $ get-min-key children
-                      app.updater.writer/write-bookmark-node db bookmark $ .unwrap $ get children key
-                    , db
-                (:some parent)
-                  let
-                      base $ app.updater.writer/read-bookmark-expr db parent
-                      base-data $ :data base
-                      key $ .unwrap $ last (app.bookmark/get-focus bookmark)
-                      keys-in-order $ sort $ &set:to-list (keys base-data)
-                      child-keys $ sort $ &set:to-list (keys children)
-                      index $ .unwrap $ index-of keys-in-order key
-                      limit $ .unwrap-or
-                        .get keys-in-order $ inc index
-                        , bisection/max-id
-                      next-data $ loop
-                          data base-data
-                          remaining child-keys
-                          next-key key
-                        match (first remaining)
-                          (:none) data
-                          (:some child-key)
-                            recur
-                              assoc data next-key $ .unwrap $ get children child-key
-                              rest remaining
-                              bisection/bisect next-key limit
-                    app.updater.writer/write-bookmark-node db parent $ assoc base :data next-data
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    expr $ app.updater.writer/read-bookmark-expr db bookmark
+                    children $ :data expr
+                  match (app.bookmark/get-parent bookmark)
+                    (:none)
+                      if
+                        = 1 $ .len children
+                        match (get-min-key children)
+                          (:none) db
+                          (:some key)
+                            match (get children key)
+                              (:none) db
+                              (:some child-node) (app.updater.writer/write-bookmark-node db bookmark child-node)
+                        , db
+                    (:some parent)
+                      match
+                        last $ app.bookmark/get-focus bookmark
+                        (:none) db
+                        (:some key)
+                          let
+                              base $ app.updater.writer/read-bookmark-expr db parent
+                              base-data $ :data base
+                              keys-in-order $ sort $ &set:to-list (keys base-data)
+                              child-keys $ sort $ &set:to-list (keys children)
+                            match (index-of keys-in-order key)
+                              (:none) db
+                              (:some index)
+                                let
+                                    limit $ .unwrap-or
+                                      .get keys-in-order $ inc index
+                                      , bisection/max-id
+                                    next-data $ loop
+                                        data base-data
+                                        remaining child-keys
+                                        next-key key
+                                      match (first remaining)
+                                        (:none) data
+                                        (:some child-key)
+                                          match (get children child-key)
+                                            (:some child-node)
+                                              recur (assoc data next-key child-node) (rest remaining) (bisection/bisect next-key limit)
+                                            (:none)
+                                              recur data (rest remaining) (bisection/bisect next-key limit)
+                                  app.updater.writer/write-bookmark-node db parent $ assoc base :data next-data
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'unindent-leaf $ %{} 'CodeEntry
           :code $ quote $ defn unindent-leaf (db session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                parent $ .unwrap-or (app.bookmark/get-parent bookmark) bookmark
-                expr $ app.updater.writer/read-bookmark-expr db parent
-                children $ :data expr
-              if
-                = 1 $ .len children
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
                 let
-                    key $ .unwrap $ get-min-key children
-                    updated $ app.updater.writer/write-bookmark-node db parent $ .unwrap (get children key)
-                  app.updater.writer/focus updated (app.bookmark/get-focus parent) session-id op-id op-time
-                , db
+                    parent $ .unwrap-or (app.bookmark/get-parent bookmark) bookmark
+                    expr $ app.updater.writer/read-bookmark-expr db parent
+                    children $ :data expr
+                  if
+                    = 1 $ .len children
+                    match (get-min-key children)
+                      (:none) db
+                      (:some key)
+                        match (get children key)
+                          (:none) db
+                          (:some child-node)
+                            let
+                                updated $ app.updater.writer/write-bookmark-node db parent child-node
+                              app.updater.writer/focus updated (app.bookmark/get-focus parent) session-id op-id op-time
+                    , db
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'update-leaf $ %{} 'CodeEntry
           :code $ quote $ defn update-leaf (db op-data session-id op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db session-id)
-                author $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions session-id :user-id
-                  , String
-                fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
-              match (app.updater.writer/read-bookmark-node db bookmark)
-                (app.schema/CirruLeafShape leaf)
-                  let
-                      op-at $ get fields :at
-                      op-text $ get fields :text
-                    if
-                      and (.some? op-at) (.some? op-text)
-                      let
-                          at $ decode-map-as (.unwrap op-at) Number
-                        if
-                          > at $ :at leaf
-                          let
-                              text $ decode-map-as (.unwrap op-text) String
-                            app.updater.writer/write-bookmark-node db bookmark $ schema/CirruLeafShape :at at :by author :text text
+            match
+              to-bookmark $ to-writer db session-id
+              (:none) db
+              (:some bookmark)
+                let
+                    author $ decode-map-as
+                      app.util/get-required-path db $ [] :sessions session-id :user-id
+                      , String
+                    fields $ decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
+                  match (app.updater.writer/read-bookmark-node db bookmark)
+                    (app.schema/CirruLeafShape leaf)
+                      match (get fields :at)
+                        (:none)
                           do (println "|invalid updata op:" op-data) db
-                      do (println "|invalid updata op:" op-data) db
-                (app.schema/CirruExprShape _expr) (raise "|Expected Cirru leaf node")
+                        (:some raw-at)
+                          match (get fields :text)
+                            (:none)
+                              do (println "|invalid updata op:" op-data) db
+                            (:some raw-text)
+                              let
+                                  at $ decode-map-as raw-at Number
+                                if
+                                  > at $ :at leaf
+                                  let
+                                      text $ decode-map-as raw-text String
+                                    app.updater.writer/write-bookmark-node db bookmark $ schema/CirruLeafShape :at at :by author :text text
+                                  do (println "|invalid updata op:" op-data) db
+                    (app.schema/CirruExprShape _expr) (raise "|Expected Cirru leaf node")
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
@@ -10223,9 +10536,12 @@
                   app.util/get-required-path db $ [] :users user-id :name
                   , String
                 message $ str user-name "|: " $ app.schema/wire->str op-data
-                sessions $ decode-map-as
-                  .unwrap $ get db :sessions
-                  Map String $ Map app.schema/WireValue app.schema/WireValue
+                sessions $ match (get db :sessions)
+                  (:some s)
+                    decode-map-as s $ Map String $ Map app.schema/WireValue app.schema/WireValue
+                  (:none)
+                    assert-type ({})
+                      Map String $ Map app.schema/WireValue app.schema/WireValue
                 next-sessions $ filter-map-kv sessions $ fn (id session)
                   fn-type $ Fn String (Map app.schema/WireValue app.schema/WireValue)
                     -> $ MapEntryDecision String $ Map app.schema/WireValue app.schema/WireValue
@@ -10494,37 +10810,44 @@
           :code $ quote $ defn try-file-change (db project _sid _op-id _op-time)
             let
                 canonical $ source/restore-editor-state project None
-                previous $ decode-map-as
-                  .unwrap $ get db :saved-files
-                  Map String app.schema/FileEntry
-                current $ decode-map-as
-                  .unwrap $ get db :files
-                  Map String app.schema/FileEntry
+                previous $ match (get db :saved-files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none) (raise "|Missing :saved-files in db")
+                current $ match (get db :files)
+                  (:some v)
+                    decode-map-as v $ Map String app.schema/FileEntry
+                  (:none) (raise "|Missing :files in db")
               match
                 try-refresh-files previous current $ :files project
                 (:err err) (Result :err err)
                 (:ok files)
                   match
                     try-choose-source-version |configs
-                      decode-map-as
-                        .unwrap $ get db :saved-configs
-                        Map Tag app.schema/WireValue
-                      decode-map-as
-                        .unwrap $ get db :configs
-                        Map Tag app.schema/WireValue
-                      decode-map-as
-                        .unwrap $ get canonical :configs
-                        Map Tag app.schema/WireValue
+                      match (get db :saved-configs)
+                        (:some v)
+                          decode-map-as v $ Map Tag app.schema/WireValue
+                        (:none) (raise "|Missing :saved-configs in db")
+                      match (get db :configs)
+                        (:some v)
+                          decode-map-as v $ Map Tag app.schema/WireValue
+                        (:none) (raise "|Missing :configs in db")
+                      match (get canonical :configs)
+                        (:some v)
+                          decode-map-as v $ Map Tag app.schema/WireValue
+                        (:none) (raise "|Missing :configs in canonical state")
                     (:err err) (Result :err err)
                     (:ok configs)
                       match
                         try-choose-source-version |entries
-                          decode-map-as
-                            .unwrap $ get db :saved-entries
-                            Map String $ Map Tag app.schema/WireValue
-                          decode-map-as
-                            .unwrap $ get db :entries
-                            Map String $ Map Tag app.schema/WireValue
+                          match (get db :saved-entries)
+                            (:some v)
+                              decode-map-as v $ Map String $ Map Tag app.schema/WireValue
+                            (:none) (raise "|Missing :saved-entries in db")
+                          match (get db :entries)
+                            (:some v)
+                              decode-map-as v $ Map String $ Map Tag app.schema/WireValue
+                            (:none) (raise "|Missing :entries in db")
                           :entries project
                         (:err err) (Result :err err)
                         (:ok entries)
@@ -10537,7 +10860,9 @@
                             assoc :files files
                             assoc :saved-files $ :files project
                             assoc :configs configs
-                            assoc :saved-configs $ .unwrap $ get canonical :configs
+                            assoc :saved-configs $ match (get canonical :configs)
+                              (:some v) v
+                              (:none) (raise "|Missing :configs in canonical state")
                             assoc :entries entries
                             assoc :saved-entries $ :entries project
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) source/SourceProject String String Number
@@ -10549,18 +10874,19 @@
               loop
                   rem all-keys
                   acc $ assert-type ({}) (Map String schema/FileEntry)
-                if (empty? rem) (Result :ok acc)
-                  let
-                      namespace $ .unwrap $ first rem
-                      more $ rest rem
-                    match
-                      try-choose-source-version namespace (get previous namespace) (get current namespace) (get incoming namespace)
-                      (:err err) (Result :err err)
-                      (:ok chosen)
-                        match chosen
-                          (:none) (recur more acc)
-                          (:some file)
-                            recur more $ assoc acc namespace file
+                match (first rem)
+                  (:none) (Result :ok acc)
+                  (:some namespace)
+                    let
+                        more $ rest rem
+                      match
+                        try-choose-source-version namespace (get previous namespace) (get current namespace) (get incoming namespace)
+                        (:err err) (Result :err err)
+                        (:ok chosen)
+                          match chosen
+                            (:none) (recur more acc)
+                            (:some file)
+                              recur more $ assoc acc namespace file
           :schema $ quote $ Fn (Map String schema/FileEntry) (Map String schema/FileEntry) (Map String schema/FileEntry)
             -> $ Result (Map String schema/FileEntry) String
       :ns $ %{} 'NsEntry $ :code
@@ -10571,10 +10897,10 @@
           :code $ quote $ defn accept-project-save (db receipt selected sid op-id op-time)
             -> (accept-source-save db receipt selected sid op-id op-time)
               assoc :saved-configs $ decode-map-as
-                .unwrap $ get db :configs
+                .unwrap-or (get db :configs) (app.util/empty-wire-map)
                 Map app.schema/WireValue app.schema/WireValue
               assoc :saved-entries $ decode-map-as
-                .unwrap $ get db :entries
+                .unwrap-or (get db :entries) (app.util/empty-wire-map)
                 Map String $ Map app.schema/WireValue app.schema/WireValue
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.source/SourceSave (Option String) String String Number
             -> $ Map schema/WireValue schema/WireValue
@@ -10640,7 +10966,7 @@
                     fields $ decode-map-as
                       .unwrap-or writer $ app.util/empty-wire-map
                       Map app.schema/WireValue app.schema/WireValue
-                    stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get fields :stack) (app.util/empty-wire-list)
                   assoc
                     assoc fields :stack $ slice stack idx
                     , :pointer 0
@@ -10711,120 +11037,148 @@
             -> $ Map schema/WireValue schema/WireValue
         'focus $ %{} 'CodeEntry
           :code $ quote $ defn focus (db next-focus session-id op-id op-time)
-            let
-                writer $ .unwrap $ app.util/to-writer db session-id
-                pointer $ decode-map-as
-                  .unwrap-or (get writer :pointer) 0
-                  , Number
-              decode-map-as
-                app.util/update-in-existing db ([] :sessions session-id :writer :stack pointer)
-                  fn (raw-bookmark)
-                    let
-                        bookmark $ app.bookmark/read-bookmark raw-bookmark
-                      match bookmark
-                        (:def namespace definition _focus) (%bookmark :def namespace definition next-focus)
-                        (:ns namespace _focus) (%bookmark :ns namespace next-focus)
-                Map app.schema/WireValue app.schema/WireValue
+            match (app.util/to-writer db session-id)
+              (:none) db
+              (:some writer)
+                let
+                    pointer $ decode-map-as
+                      .unwrap-or (get writer :pointer) 0
+                      , Number
+                  decode-map-as
+                    app.util/update-in-existing db ([] :sessions session-id :writer :stack pointer)
+                      fn (raw-bookmark)
+                        let
+                            bookmark $ app.bookmark/read-bookmark raw-bookmark
+                          match bookmark
+                            (:def namespace definition _focus) (%bookmark :def namespace definition next-focus)
+                            (:ns namespace _focus) (%bookmark :ns namespace next-focus)
+                    Map app.schema/WireValue app.schema/WireValue
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List String) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'go-down $ %{} 'CodeEntry
           :code $ quote $ defn go-down (db op-data session-id op-id op-time)
-            let
-                writer $ .unwrap $ app.util/to-writer db session-id
-                tail? $ decode-map-as
-                  .unwrap-or (get op-data :tail?) false
-                  , Bool
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
-                pointer $ decode-map-as
-                  .unwrap-or (get writer :pointer) 0
-                  , Number
-                bookmark $ Bookmark $ .unwrap (get stack pointer)
-                target-expr $ read-bookmark-expr db bookmark
-                target-data $ :data target-expr
-              if
-                = 0 $ count target-data
-                , db $ -> db $ app.util/path-update-5 :sessions session-id :writer :stack pointer
-                  fn (b)
-                    fn-type $ Fn (Option schema/WireValue) (-> app.bookmark/%bookmark)
-                    app.bookmark/update-focus
-                      Bookmark $ app.bookmark/read-bookmark $ .unwrap b
-                      fn (focus)
-                        fn-type $ Fn (List String)
-                          -> $ List String
-                        conj focus $ if tail?
-                          .unwrap $ get-max-key target-data
-                          .unwrap $ get-min-key target-data
+            match (app.util/to-writer db session-id)
+              (:none) db
+              (:some writer)
+                let
+                    tail? $ decode-map-as
+                      .unwrap-or (get op-data :tail?) false
+                      , Bool
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) (app.util/empty-wire-list)
+                    pointer $ decode-map-as
+                      .unwrap-or (get writer :pointer) 0
+                      , Number
+                  match (get stack pointer)
+                    (:none) db
+                    (:some raw-bm)
+                      let
+                          bookmark $ Bookmark raw-bm
+                          target-expr $ read-bookmark-expr db bookmark
+                          target-data $ :data target-expr
+                        if
+                          = 0 $ count target-data
+                          , db $ -> db $ app.util/path-update-5 :sessions session-id :writer :stack pointer
+                            fn (b)
+                              fn-type $ Fn (Option schema/WireValue) (-> app.bookmark/%bookmark)
+                              match b
+                                (:some raw)
+                                  app.bookmark/update-focus
+                                    Bookmark $ app.bookmark/read-bookmark raw
+                                    fn (focus)
+                                      fn-type $ Fn (List String)
+                                        -> $ List String
+                                      match
+                                        if tail? (get-max-key target-data) (get-min-key target-data)
+                                        (:some k) (conj focus k)
+                                        (:none) focus
+                                (:none) (raise "|Missing bookmark at pointer")
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'go-left $ %{} 'CodeEntry
           :code $ quote $ defn go-left (db session-id op-id op-time)
-            let
-                writer $ .unwrap $ app.util/to-writer db session-id
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
-                pointer $ decode-map-as
-                  .unwrap-or (get writer :pointer) 0
-                  , Number
-                bookmark $ .unwrap $ get stack pointer
-                current-focus $ app.bookmark/get-focus bookmark
-              if (empty? current-focus) db $ let
-                  parent-focus $ butlast current-focus
-                  parent-bookmark $ match bookmark
-                    (:def namespace definition _focus) (%bookmark :def namespace definition parent-focus)
-                    (:ns namespace _focus) (%bookmark :ns namespace parent-focus)
-                  last-coord $ .unwrap $ last current-focus
-                  base-expr $ read-bookmark-expr db parent-bookmark
-                  base-data $ :data base-expr
-                  child-keys $ sort $ &set:to-list (keys base-data)
-                  idx $
-                    index-of child-keys last-coord
-                    , .unwrap-or 0
-                  next-coord $ if (= 0 idx) last-coord $ .unwrap
-                    .get child-keys $ dec idx
-                focus db (conj parent-focus next-coord) session-id op-id op-time
+            match (app.util/to-writer db session-id)
+              (:none) db
+              (:some writer)
+                let
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                    pointer $ decode-map-as
+                      .unwrap-or (get writer :pointer) 0
+                      , Number
+                  match (get stack pointer)
+                    (:none) db
+                    (:some bookmark)
+                      let
+                          current-focus $ app.bookmark/get-focus bookmark
+                        match (last current-focus)
+                          (:none) db
+                          (:some last-coord)
+                            let
+                                parent-focus $ butlast current-focus
+                                parent-bookmark $ match bookmark
+                                  (:def namespace definition _focus) (%bookmark :def namespace definition parent-focus)
+                                  (:ns namespace _focus) (%bookmark :ns namespace parent-focus)
+                                base-expr $ read-bookmark-expr db parent-bookmark
+                                base-data $ :data base-expr
+                                child-keys $ sort $ &set:to-list (keys base-data)
+                                idx $ .unwrap-or (index-of child-keys last-coord) 0
+                                next-coord $ if (= 0 idx) last-coord $ .unwrap-or
+                                  .get child-keys $ dec idx
+                                  , last-coord
+                              focus db (conj parent-focus next-coord) session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'go-right $ %{} 'CodeEntry
           :code $ quote $ defn go-right (db session-id op-id op-time)
-            let
-                writer $ .unwrap $ app.util/to-writer db session-id
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
-                pointer $ decode-map-as
-                  .unwrap-or (get writer :pointer) 0
-                  , Number
-                bookmark $ .unwrap $ get stack pointer
-                current-focus $ app.bookmark/get-focus bookmark
-              if (empty? current-focus) db $ let
-                  parent-focus $ butlast current-focus
-                  parent-bookmark $ match bookmark
-                    (:def namespace definition _focus) (%bookmark :def namespace definition parent-focus)
-                    (:ns namespace _focus) (%bookmark :ns namespace parent-focus)
-                  last-coord $ .unwrap $ last current-focus
-                  base-expr $ read-bookmark-expr db parent-bookmark
-                  base-data $ :data base-expr
-                  child-keys $ sort $ &set:to-list (keys base-data)
-                  idx $
-                    index-of child-keys last-coord
-                    , .unwrap-or 0
-                  next-coord $ if
-                    = idx $ dec $ .len child-keys
-                    , last-coord $ .unwrap
-                      .get child-keys $ inc idx
-                focus db (conj parent-focus next-coord) session-id op-id op-time
+            match (app.util/to-writer db session-id)
+              (:none) db
+              (:some writer)
+                let
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                    pointer $ decode-map-as
+                      .unwrap-or (get writer :pointer) 0
+                      , Number
+                  match (get stack pointer)
+                    (:none) db
+                    (:some bookmark)
+                      let
+                          current-focus $ app.bookmark/get-focus bookmark
+                        match (last current-focus)
+                          (:none) db
+                          (:some last-coord)
+                            let
+                                parent-focus $ butlast current-focus
+                                parent-bookmark $ match bookmark
+                                  (:def namespace definition _focus) (%bookmark :def namespace definition parent-focus)
+                                  (:ns namespace _focus) (%bookmark :ns namespace parent-focus)
+                                base-expr $ read-bookmark-expr db parent-bookmark
+                                base-data $ :data base-expr
+                                child-keys $ sort $ &set:to-list (keys base-data)
+                                idx $ .unwrap-or (index-of child-keys last-coord) 0
+                                next-coord $ if
+                                  = idx $ dec $ .len child-keys
+                                  , last-coord $ .unwrap-or
+                                    .get child-keys $ inc idx
+                                    , last-coord
+                              focus db (conj parent-focus next-coord) session-id op-id op-time
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'go-up $ %{} 'CodeEntry
           :code $ quote $ defn go-up (db session-id op-id op-time)
-            let
-                writer $ .unwrap $ app.util/to-writer db session-id
-                stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
-                pointer $ decode-map-as
-                  .unwrap-or (get writer :pointer) 0
-                  , Number
-                bookmark $ .unwrap $ get stack pointer
-              match (app.bookmark/get-parent bookmark)
-                (:some parent)
-                  focus db (app.bookmark/get-focus parent) session-id op-id op-time
-                (:none) db
+            match (app.util/to-writer db session-id)
+              (:none) db
+              (:some writer)
+                let
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get writer :stack) ([])
+                    pointer $ decode-map-as
+                      .unwrap-or (get writer :pointer) 0
+                      , Number
+                  match (get stack pointer)
+                    (:none) db
+                    (:some bookmark)
+                      match (app.bookmark/get-parent bookmark)
+                        (:some parent)
+                          focus db (app.bookmark/get-focus parent) session-id op-id op-time
+                        (:none) db
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) String String Number
             -> $ Map schema/WireValue schema/WireValue
         'hide-peek $ %{} 'CodeEntry
@@ -10876,25 +11230,26 @@
                         (or (< pointer (.unwrap-or (min ([] from-idx to-idx)) 0)) (> pointer (.unwrap-or (max ([] from-idx to-idx)) 0)))
                           , pointer
                         true $ if (> from-idx to-idx) (inc pointer) (dec pointer)
-                      moved $
-                        get stack from-idx
-                        , .unwrap
-                      next-stack $ if (< from-idx to-idx)
-                        concat
-                          slice stack 0 $ Some from-idx
-                          slice stack (inc from-idx)
-                            Some $ inc to-idx
-                          [] moved
-                          slice stack $ inc to-idx
-                        concat
-                          slice stack 0 $ Some to-idx
-                          [] moved
-                          slice stack to-idx $ Some from-idx
-                          if
-                            >= (inc from-idx) (.len stack)
-                            []
-                            slice stack $ inc from-idx
-                    -> writer-map (assoc :pointer next-pointer) (assoc :stack next-stack)
+                    match (get stack from-idx)
+                      (:none) writer-map
+                      (:some moved)
+                        let
+                            next-stack $ if (< from-idx to-idx)
+                              concat
+                                slice stack 0 $ Some from-idx
+                                slice stack (inc from-idx)
+                                  Some $ inc to-idx
+                                [] moved
+                                slice stack $ inc to-idx
+                              concat
+                                slice stack 0 $ Some to-idx
+                                [] moved
+                                slice stack to-idx $ Some from-idx
+                                if
+                                  >= (inc from-idx) (.len stack)
+                                  []
+                                  slice stack $ inc from-idx
+                          -> writer-map (assoc :pointer next-pointer) (assoc :stack next-stack)
                 Map app.schema/WireValue app.schema/WireValue
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (Map Tag Number) String String Number
             -> $ Map schema/WireValue schema/WireValue
@@ -10915,51 +11270,58 @@
             -> $ Map schema/WireValue schema/WireValue
         'paste $ %{} 'CodeEntry
           :code $ quote $ defn paste (db op-data sid op-id op-time)
-            let
-                bookmark $ .unwrap $ to-bookmark (to-writer db sid)
-              match
-                try-decode-map-as op-data $ List app.schema/WireValue
-                (:ok _items)
-                  let
-                      author $ match (app.util/path-get-3 db :sessions sid :user-id)
-                        (:ok value)
-                          match (app.schema/optional-legacy-value value)
-                            (:none) |
-                            (:some _present) (decode-map-as value String)
-                        (:err error)
-                          if (empty? error) | $ raise error
-                    write-bookmark-node db bookmark $ cirru->tree op-data author op-time
-                (:err _error) db
+            match
+              to-bookmark $ to-writer db sid
+              (:none) db
+              (:some bookmark)
+                match
+                  try-decode-map-as op-data $ List app.schema/WireValue
+                  (:ok _items)
+                    let
+                        author $ match (app.util/path-get-3 db :sessions sid :user-id)
+                          (:ok value)
+                            match (app.schema/optional-legacy-value value)
+                              (:none) |
+                              (:some _present) (decode-map-as value String)
+                          (:err error)
+                            if (empty? error) | $ raise error
+                      write-bookmark-node db bookmark $ cirru->tree op-data author op-time
+                  (:err _error) db
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
         'pick-node $ %{} 'CodeEntry
           :code $ quote $ defn pick-node (db op-data sid op-id op-time)
-            let
-                user-id $ decode-map-as
-                  app.util/get-required-path db $ [] :sessions sid :user-id
-                  , String
-                writer $ .unwrap $ to-writer db sid
-                bookmark $ app.bookmark/read-bookmark $ .unwrap (get writer :picker-mode)
-                syntax $ app.util/normalize-cirru op-data
-                node $ schema/syntax->node syntax user-id op-time
-                updated $ write-bookmark-node db bookmark node
-                code $ match (try-decode-map-as op-data String)
-                  (:ok text) text
-                  (:err _error)
+            match (to-writer db sid)
+              (:none) db
+              (:some writer)
+                match (get writer :picker-mode)
+                  (:none) db
+                  (:some raw-picker)
                     let
-                        printed $ stringify-s-expr syntax
-                      if
-                        > (count printed) 40
-                        str
-                          slice printed 0 $ Some 40
-                          , |...
-                        , printed
-              decode-map-as
-                -> updated
-                  app.util/path-assoc-3 :sessions sid :writer $ dissoc writer :picker-mode
-                  app.util/path-update-3 :sessions sid :notifications $ push-info op-id op-time $ str "|picked " code
-                Map app.schema/WireValue app.schema/WireValue
+                        user-id $ decode-map-as
+                          app.util/get-required-path db $ [] :sessions sid :user-id
+                          , String
+                        bookmark $ app.bookmark/read-bookmark raw-picker
+                        syntax $ app.util/normalize-cirru op-data
+                        node $ schema/syntax->node syntax user-id op-time
+                        updated $ write-bookmark-node db bookmark node
+                        code $ match (try-decode-map-as op-data String)
+                          (:ok text) text
+                          (:err _error)
+                            let
+                                printed $ stringify-s-expr syntax
+                              if
+                                > (count printed) 40
+                                str
+                                  slice printed 0 $ Some 40
+                                  , |...
+                                , printed
+                      decode-map-as
+                        -> updated
+                          app.util/path-assoc-3 :sessions sid :writer $ dissoc writer :picker-mode
+                          app.util/path-update-3 :sessions sid :notifications $ push-info op-id op-time $ str "|picked " code
+                        Map app.schema/WireValue app.schema/WireValue
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) schema/WireValue String String Number
             -> $ Map schema/WireValue schema/WireValue
             :features :io
@@ -10992,7 +11354,11 @@
               match bookmark
                 (:ns _namespace _focus) (:ns file)
                 (:def _namespace definition _focus)
-                  .unwrap $ get (:defs file) definition
+                  match
+                    get (:defs file) definition
+                    (:some entry) entry
+                    (:none)
+                      raise $ str "|Missing definition in bookmark: " definition
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CodeEntry)
         'read-bookmark-expr $ %{} 'CodeEntry
           :code $ quote $ defn read-bookmark-expr (db bookmark)
@@ -11011,7 +11377,10 @@
             let
                 entry $ read-bookmark-entry db bookmark
                 root $ schema/read-node $ :code entry
-              .unwrap $ schema/node-at-path root $ app.bookmark/get-focus bookmark
+              match
+                schema/node-at-path root $ app.bookmark/get-focus bookmark
+                (:some node) node
+                (:none) (raise "|Missing node at bookmark focus")
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) app.bookmark/%bookmark (-> schema/CirruNode)
         'read-edit-bookmark $ %{} 'CodeEntry
           :doc "|Check anonymous wire :ns / :def targets, validate String payloads and construct a local bookmark with the existing empty focus path."
@@ -11044,9 +11413,9 @@
                     fields $ decode-map-as
                       .unwrap-or writer $ app.util/empty-wire-map
                       Map app.schema/WireValue app.schema/WireValue
-                    stack $ app.bookmark/read-bookmarks $ .unwrap (get fields :stack)
+                    stack $ app.bookmark/read-bookmarks $ .unwrap-or (get fields :stack) (app.util/empty-wire-list)
                     pointer $ decode-map-as
-                      .unwrap $ get fields :pointer
+                      .unwrap-or (get fields :pointer) 0
                       , Number
                   assoc
                     assoc fields :stack $ dissoc-idx stack idx
@@ -11061,7 +11430,7 @@
           :code $ quote $ defn save-files (db selected sid op-id op-time)
             let
                 files $ decode-map-as
-                  .unwrap $ get db :files
+                  .unwrap-or (get db :files) (app.util/empty-wire-map)
                   Map String app.schema/FileEntry
                 saved $ decode-map-as
                   .unwrap-or (get db :saved-files) (app.util/empty-wire-map)
@@ -11253,8 +11622,8 @@
                 let
                     pieces $ split clean-text |/
                   SymbolReference :qualified
-                    .unwrap $ .get pieces 0
-                    .unwrap $ .get pieces 1
+                    .unwrap-or (.get pieces 0) |
+                    .unwrap-or (.get pieces 1) |
                 let
                     dot $ .unwrap-or (str-find-index clean-text |.) -1
                   SymbolReference :unqualified $ if (&>= dot 0) (&str:slice clean-text 0 dot) clean-text
@@ -11295,36 +11664,43 @@
             :features :io
         'parse-require $ %{} 'CodeEntry
           :code $ quote $ defn parse-require (rule)
-            let
-                first-item $ .unwrap $ first rule
-                piece $ match first-item
-                  (String marker)
-                    if (= marker |[]) (rest rule) rule
-                  (List _members) rule
-                namespace $ decode-map-as
-                  .unwrap $ .get piece 0
-                  , String
-                method $ decode-map-as
-                  .unwrap $ .get piece 1
-                  , String
-                extra $ .unwrap $ .get piece 2
-              match method
-                |:as $ let
-                    alias $ decode-map-as extra String
-                  {} $ alias $ ImportBinding :as namespace
-                |:refer $ match extra
-                  (String _invalid) (raise "|Expected a list of referred names")
-                  (List names)
-                    fold names ({})
-                      fn (result name)
-                        fn-type $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
-                        let
-                            text $ decode-map-as name String
-                          if (= text |[]) result $ assoc result text $ ImportBinding :refer namespace
-                |:default $ let
-                    text $ decode-map-as extra String
-                  {} $ text $ ImportBinding :refer namespace
-                _ $ do (println "|Unknown referring:" piece) ({})
+            match (first rule)
+              (:none) ({})
+              (:some first-item)
+                let
+                    piece $ match first-item
+                      (String marker)
+                        if (= marker |[]) (rest rule) rule
+                      (List _members) rule
+                  match (.get piece 0)
+                    (:none) ({})
+                    (:some raw-ns)
+                      match (.get piece 1)
+                        (:none) ({})
+                        (:some raw-method)
+                          match (.get piece 2)
+                            (:none) ({})
+                            (:some extra)
+                              let
+                                  namespace $ decode-map-as raw-ns String
+                                  method $ decode-map-as raw-method String
+                                match method
+                                  |:as $ let
+                                      alias $ decode-map-as extra String
+                                    {} $ alias $ ImportBinding :as namespace
+                                  |:refer $ match extra
+                                    (String _invalid) (raise "|Expected a list of referred names")
+                                    (List names)
+                                      fold names ({})
+                                        fn (result name)
+                                          fn-type $ Fn (Map String ImportBinding) schema/CirruSyntax $ -> (Map String ImportBinding)
+                                          let
+                                              text $ decode-map-as name String
+                                            if (= text |[]) result $ assoc result text $ ImportBinding :refer namespace
+                                  |:default $ let
+                                      text $ decode-map-as extra String
+                                    {} $ text $ ImportBinding :refer namespace
+                                  _ $ do (println "|Unknown referring:" piece) ({})
           :schema $ quote $ Fn (List schema/CirruSyntax)
             -> $ Map String ImportBinding
             :features :io
@@ -11366,15 +11742,17 @@
             -> $ Map schema/WireValue schema/WireValue
         'path-assoc-list $ %{} 'CodeEntry
           :code $ quote $ defn path-assoc-list (m path value)
-            if (empty? path) m $ let
-                k $ .unwrap $ first path
-                more $ rest path
-              if (empty? more) (assoc m k value)
+            match (first path)
+              (:none) m
+              (:some k)
                 let
-                    sub $ match (get m k)
-                      (:some x) (as-wire-map x)
-                      (:none) (empty-wire-map)
-                  assoc m k $ path-assoc-list sub more value
+                    more $ rest path
+                  if (empty? more) (assoc m k value)
+                    let
+                        sub $ match (get m k)
+                          (:some x) (as-wire-map x)
+                          (:none) (empty-wire-map)
+                      assoc m k $ path-assoc-list sub more value
           :schema $ quote $ Fn (Map schema/WireValue schema/WireValue) (List schema/WireValue) schema/WireValue
             -> $ Map schema/WireValue schema/WireValue
         'path-get-1 $ %{} 'CodeEntry
@@ -11429,12 +11807,13 @@
             loop
                 cur data
                 rem path
-              if (empty? rem) (Some cur)
-                match
-                  wire-get cur $ .unwrap $ first rem
-                  (:some next)
-                    recur next $ rest rem
-                  (:none) None
+              match (first rem)
+                (:none) (Some cur)
+                (:some k)
+                  match (wire-get cur k)
+                    (:some next)
+                      recur next $ rest rem
+                    (:none) None
           :schema $ quote $ Fn schema/WireValue (List schema/WireValue)
             -> $ Option schema/WireValue
         'path-update-2 $ %{} 'CodeEntry
@@ -11767,13 +12146,15 @@
         'pick-http-port! $ %{} 'CodeEntry
           :code $ quote $ defn pick-http-port! (port next-fn)
             port-taken? port $ fn (err taken?)
-              if (err .some?)
-                raise $ :message $ err .unwrap
-                if taken?
-                  do
-                    println $ str |port: port |in-use
-                    pick-http-port! (inc port) next-fn
-                  next-fn port
+              match err
+                (:some e)
+                  raise $ :message e
+                (:none)
+                  if taken?
+                    do
+                      println $ str |port: port |in-use
+                      pick-http-port! (inc port) next-fn
+                    next-fn port
               , &unit
           :schema $ quote $ Fn Number
             Fn Number $ -> Unit
@@ -11782,15 +12163,17 @@
         'pick-port! $ %{} 'CodeEntry
           :code $ quote $ defn pick-port! (port next-fn)
             port-taken? port $ fn (err taken?)
-              if (err .some?)
-                raise $ :message $ err .unwrap
-                if taken?
-                  do
-                    println $ str |port: port |in-use
-                    pick-port! (inc port) next-fn
-                  do
-                    println $ str |port: port |ok-edit-on: $ str |http://editor.calcit-lang.org?port= port
-                    next-fn port
+              match err
+                (:some e)
+                  raise $ :message e
+                (:none)
+                  if taken?
+                    do
+                      println $ str |port: port |in-use
+                      pick-port! (inc port) next-fn
+                    do
+                      println $ str |port: port |ok-edit-on: $ str |http://editor.calcit-lang.org?port= port
+                      next-fn port
               , &unit
           :schema $ quote $ Fn Number
             Fn Number $ -> Unit
@@ -11924,11 +12307,10 @@
           :schema $ quote $ Fn app.bookmark/%bookmark app.bookmark/%bookmark (-> Bool)
         'index-of-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn index-of-bookmark (stack bookmark idx)
-            if (empty? stack) -1 $ let
-                first-bookmark $ assert-type
-                  .unwrap $ first stack
-                  , 'app.bookmark/%bookmark
-              if (=bookmark? bookmark first-bookmark) idx $ recur (rest stack) bookmark $ inc idx
+            match (first stack)
+              (:none) -1
+              (:some first-bookmark)
+                if (=bookmark? bookmark first-bookmark) idx $ recur (rest stack) bookmark $ inc idx
           :schema $ quote $ Fn (List app.bookmark/%bookmark) app.bookmark/%bookmark Number (-> Number)
         'push-bookmark $ %{} 'CodeEntry
           :code $ quote $ defn push-bookmark (bookmark forced?)
@@ -11954,7 +12336,7 @@
                           [] bookmark
                         (= pointer (dec (count stack)))
                           conj stack bookmark
-                        (=bookmark? bookmark (.unwrap (get stack (inc pointer))))
+                        (match (get stack (inc pointer)) ((:some next-b) (=bookmark? bookmark next-b)) ((:none) false))
                           , stack
                         true $ concat
                           take stack $ inc pointer
