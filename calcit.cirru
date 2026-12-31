@@ -1272,7 +1272,7 @@
                       -> Unit
                       :features :io :state
                     .show plugin dispatch! $ fn (raw)
-                      fn-type $ Fn String $ -> Unit
+                      fn-type $ Fn String (-> Unit) (:features :io :state)
                       match
                         try-parse-cirru-edn-as raw $ Map String $ Map Tag app.schema/WireValue
                         (:ok parsed)
@@ -2507,7 +2507,7 @@
                         -> Unit
                         :features :io :state
                       .show broadcast-plugin d! $ fn (result)
-                        fn-type $ Fn String $ -> Unit
+                        fn-type $ Fn String (-> Unit) (:features :io :state)
                         d! $ app.schema/DispatchOp :notify/broadcast result
                   respo.comp.space/space-x 12
                   render-entry
@@ -2883,7 +2883,7 @@
           :schema $ quote $ Fn
             List $ Map Tag app.schema/NotificationField
             -> respo.schema/Component
-            :features :js-ffi
+            :features :io :js-ffi :state
         'css-message $ %{} 'CodeEntry
           :code $ quote $ defstyle css-message
             {}
@@ -2931,7 +2931,7 @@
             Fn
               Fn *dispatch-op $ -> Unit
               -> Unit
-            , respo.schema/Element (-> respo.schema/Component)
+            , respo.schema/Element (-> respo.schema/Component) (:features :io :state)
         'style-backdrop $ %{} 'CodeEntry
           :code $ quote $ defstyle style-backdrop
             {} $ |& $ {} (:position :fixed) (:width |100%) (:height |100%) (:top 0) (:left 0)
@@ -3013,7 +3013,7 @@
                   d! $ app.schema/DispatchOp :writer/edit $ app.schema/BookmarkTarget :def ns-name def-name
                   , &unit
               <> def-name
-          :schema $ quote $ Fn String String (-> respo.schema/Component)
+          :schema $ quote $ Fn String String (-> respo.schema/Component) (:features :io :state)
         'comp-page-editor $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-page-editor (states stack router-data pointer picker-mode? theme)
             if (empty? stack)
@@ -3253,7 +3253,7 @@
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         .show confirm-reset-plugin d! $ fn ()
-                          fn-type $ Fn $ -> Unit
+                          fn-type $ Fn (-> Unit) (:features :io :state)
                           on-reset-expr bookmark d!
                           , &unit
                         , &unit
@@ -3383,6 +3383,7 @@
           :schema $ quote $ Fn
             Option $ Set app.schema/DependencyKey
             -> respo.schema/Component
+            :features :io :state
         'css-area $ %{} 'CodeEntry
           :code $ quote $ defstyle css-area
             {} $ |$0 $ {} (:position :fixed) (:right 0) (:left 100) (:bottom 0) (:top 0) (:overflow :auto) (:padding-bottom |60vh) (:padding-top 120) (:flex 1) (:padding-right 8)
@@ -3680,7 +3681,7 @@
                         -> Unit
                         :features :io :state
                       .show duplicate-plugin d! $ fn (raw-result)
-                        fn-type $ Fn String $ -> Unit
+                        fn-type $ Fn String (-> Unit) (:features :io :state)
                         let
                             result $ decode-map-as raw-result 'String
                           if
@@ -3709,7 +3710,7 @@
                         -> Unit
                         :features :io :state
                       .show add-plugin d! $ fn (raw-result)
-                        fn-type $ Fn String $ -> Unit
+                        fn-type $ Fn String (-> Unit) (:features :io :state)
                         let
                             result $ decode-map-as raw-result 'String
                           let
@@ -3816,7 +3817,7 @@
                         -> Unit
                         :features :io :state
                       .show plugin-add-ns d! $ fn (result)
-                        fn-type $ Fn String $ -> Unit
+                        fn-type $ Fn String (-> Unit) (:features :io :state)
                         let
                             text $ trim $ decode-map-as result 'String
                           when-not (blank? text)
@@ -4116,7 +4117,7 @@
                               :target |_blank
                               :style $ {} $ :color (hsl 240 80 80)
                             <> "|Watching url"
-          :schema $ quote $ Fn (Map String app.schema/WireValue) String (-> respo.schema/Component) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map String app.schema/WireValue) String (-> respo.schema/Component) (:features :io :js-ffi :state)
         'on-watch $ %{} 'CodeEntry
           :code $ quote $ defn on-watch (session-id)
             fn (event dispatch!)
@@ -4196,7 +4197,7 @@
                       :features :io :state
                     d! $ app.schema/DispatchOp :writer/hide-peek None
                     , &unit
-          :schema $ quote $ Fn app.schema/CodeEntry (-> respo.schema/Component)
+          :schema $ quote $ Fn app.schema/CodeEntry (-> respo.schema/Component) (:features :io :state)
         'style-doc $ %{} 'CodeEntry
           :code $ quote $ defstyle style-doc
             {} $ |& $ {} (:font-family ui/font-fancy)
@@ -4312,7 +4313,7 @@
                       map names $ fn (text)
                         fn-type $ Fn String $ -> (Tuple String respo.schema/Element)
                         [] text $ render-code text
-          :schema $ quote $ Fn (Map Tag schema/WireValue) (Option schema/CirruNode) (-> respo.schema/Component) (:features :js-ffi :state)
+          :schema $ quote $ Fn (Map Tag schema/WireValue) (Option schema/CirruNode) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'css-name-code $ %{} 'CodeEntry
           :code $ quote $ defstyle css-name-code
             {}
@@ -4383,7 +4384,7 @@
                           -> Unit
                           :features :io :state
                         .show rename-plugin d! $ fn (raw-result)
-                          fn-type $ Fn String $ -> Unit
+                          fn-type $ Fn String (-> Unit) (:features :io :state)
                           let
                               result $ decode-map-as raw-result 'String
                             d! $ app.schema/DispatchOp :user/nickname $ trim result
@@ -4649,7 +4650,7 @@
                   :color $ hsl 0 0 60
                   :font-weight 300
               <> "|No results"
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-search $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-search (states router-data)
             let
