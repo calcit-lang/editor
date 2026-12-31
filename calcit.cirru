@@ -1620,7 +1620,7 @@
               :font-size 14
               :padding 8
               :min-width 800
-              :vetical-align :top
+              :vertical-align :top
           :schema $ quote String
         'css-wrong $ %{} 'CodeEntry
           :code $ quote $ defstyle css-wrong
