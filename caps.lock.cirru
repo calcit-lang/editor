@@ -62,12 +62,12 @@
       :reference |0.0.77
       :repository |calcit-lang/bisection-key
       :dependencies $ {}
-    |calcit-lang/gen-code $ {} (:commit |bfe759ab40b8db4fcfacf4facddadae41618e4f0)
+    |calcit-lang/gen-code $ {} (:commit |dc7d22738b7b318d75ced72b2ded7a5edb9b1b1c)
       :ref-kind :tag
-      :reference |0.0.45
+      :reference |0.0.46
       :repository |calcit-lang/gen-code
-      :dependencies $ {} (|Respo/respo-ui.calcit |0.21.0)
-        |Respo/respo.calcit |0.24.0
+      :dependencies $ {} (|Respo/respo-ui.calcit |0.24.2)
+        |Respo/respo.calcit |0.25.2
         |calcit-lang/js-ffi |0.2.59
     |calcit-lang/js-ffi $ {} (:commit |b51b44bbd8c320181953c46af0f351b81ff14390)
       :ref-kind :tag
