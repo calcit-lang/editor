@@ -9898,6 +9898,7 @@
                       decode-map-as
                         app.util/update-in-existing db ([] :files namespace :configs)
                           fn (configs)
+                            fn-type $ Fn schema/WireValue $ -> schema/WireValue
                             merge
                               decode-map-as configs $ Map app.schema/WireValue app.schema/WireValue
                               decode-map-as op-data $ Map app.schema/WireValue app.schema/WireValue
@@ -10961,8 +10962,7 @@
           :code $ quote $ defn collapse (db idx session-id op-id op-time)
             decode-map-as
               app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
-                fn-type $ Fn (Option schema/WireValue)
-                  -> $ Map schema/WireValue schema/WireValue
+                fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
                 let
                     fields $ decode-map-as
                       .unwrap-or writer $ app.util/empty-wire-map
@@ -11018,8 +11018,7 @@
         'finish $ %{} 'CodeEntry
           :code $ quote $ defn finish (db sid op-id op-time)
             app.util/path-update-3 db :sessions sid :writer $ fn (writer)
-              fn-type $ Fn (Option schema/WireValue)
-                -> $ Map schema/WireValue schema/WireValue
+              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
               let
                   writer-map $ decode-map-as
                     .unwrap-or writer $ app.util/empty-wire-map
@@ -11048,6 +11047,7 @@
                   decode-map-as
                     app.util/update-in-existing db ([] :sessions session-id :writer :stack pointer)
                       fn (raw-bookmark)
+                        fn-type $ Fn schema/WireValue $ -> schema/WireValue
                         let
                             bookmark $ app.bookmark/read-bookmark raw-bookmark
                           match bookmark
@@ -11080,7 +11080,7 @@
                           = 0 $ count target-data
                           , db $ -> db $ app.util/path-update-5 :sessions session-id :writer :stack pointer
                             fn (b)
-                              fn-type $ Fn (Option schema/WireValue) (-> app.bookmark/%bookmark)
+                              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
                               match b
                                 (:some raw)
                                   app.bookmark/update-focus
@@ -11189,8 +11189,7 @@
         'move-next $ %{} 'CodeEntry
           :code $ quote $ defn move-next (db sid op-id op-time)
             -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
-              fn-type $ Fn (Option schema/WireValue)
-                -> $ Map schema/WireValue schema/WireValue
+              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
               let
                   writer-map $ decode-map-as
                     .unwrap-or writer $ app.util/empty-wire-map
@@ -11215,8 +11214,7 @@
                   , .unwrap-or 0
               decode-map-as
                 app.util/path-update-3 db :sessions sid :writer $ fn (writer)
-                  fn-type $ Fn (Option schema/WireValue)
-                    -> $ Map schema/WireValue schema/WireValue
+                  fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
                   let
                       writer-map $ decode-map-as
                         .unwrap-or writer $ app.util/empty-wire-map
@@ -11257,8 +11255,7 @@
         'move-previous $ %{} 'CodeEntry
           :code $ quote $ defn move-previous (db sid op-id op-time)
             -> db $ app.util/path-update-3 :sessions sid :writer $ fn (writer)
-              fn-type $ Fn (Option schema/WireValue)
-                -> $ Map schema/WireValue schema/WireValue
+              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
               let
                   writer-map $ decode-map-as
                     .unwrap-or writer $ app.util/empty-wire-map
@@ -11329,8 +11326,7 @@
         'picker-mode $ %{} 'CodeEntry
           :code $ quote $ defn picker-mode (db session-id op-id op-time)
             app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
-              fn-type $ Fn (Option schema/WireValue)
-                -> $ Map schema/WireValue schema/WireValue
+              fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
               let
                   writer-map $ decode-map-as
                     .unwrap-or writer $ app.util/empty-wire-map
@@ -11408,8 +11404,7 @@
           :code $ quote $ defn remove-idx (db idx session-id op-id op-time)
             decode-map-as
               app.util/path-update-3 db :sessions session-id :writer $ fn (writer)
-                fn-type $ Fn (Option schema/WireValue)
-                  -> $ Map schema/WireValue schema/WireValue
+                fn-type $ Fn (Option schema/WireValue) (-> schema/WireValue)
                 let
                     fields $ decode-map-as
                       .unwrap-or writer $ app.util/empty-wire-map
