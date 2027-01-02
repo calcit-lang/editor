@@ -2319,7 +2319,7 @@
                     , None
           :schema $ quote $ Fn String String
             Map app.schema/DependencyKey $ Set app.schema/DependencyKey
-            , String (List app.schema/DependencyKey) (-> respo.schema/Element) (:features :state)
+            , String (List app.schema/DependencyKey) (-> respo.schema/Element) (:features :io :state)
         'distinct-entry-configs $ %{} 'CodeEntry
           :code $ quote $ defn distinct-entry-configs (entries)
             reduce (&map:vals entries)
@@ -2536,7 +2536,7 @@
               {} (:class-name css-entry) (:on-click on-click)
                 :style $ if (= this-page router-name) style-highlight $ {}
               <> page-name
-          :schema $ quote $ Fn String Tag Tag app.client-updater/EventHandler (-> respo.schema/Element)
+          :schema $ quote $ Fn String Tag Tag app.client-updater/EventHandler (-> respo.schema/Element) (:features :io)
         'style-header $ %{} 'CodeEntry
           :code $ quote $ defstyle style-header
             {}
@@ -3974,7 +3974,7 @@
                   :color $ hsl 0 0 100 0.5
                   :padding "|60px 0"
               <> |Empty
-          :schema $ quote $ Fn (-> respo.schema/Element)
+          :schema $ quote $ Fn (-> respo.schema/Element) (:features :io)
         'style-container $ %{} 'CodeEntry
           :code $ quote $ defstyle style-container
             {} $ |& $ {} (:padding "|0px 16px")
